@@ -103,6 +103,7 @@ describe("profile-specific server registration", () => {
         "note",
         "plannedDate",
         "tagIds",
+        "tree",
       ]);
       expect(createTask?.inputSchema.required?.slice().sort()).toEqual([
         "destination",
@@ -141,6 +142,25 @@ describe("profile-specific server registration", () => {
       expect(createTask?.inputSchema.properties?.tagIds?.description).toContain(
         "existing OmniFocus Tags",
       );
+      expect(createTask?.inputSchema.properties?.tree).toMatchObject({
+        type: "object",
+        additionalProperties: false,
+        required: ["rootNodeId", "nodes"],
+        properties: {
+          nodes: {
+            type: "array",
+            minItems: 1,
+            maxItems: 4,
+            items: { type: "object", additionalProperties: false },
+          },
+        },
+      });
+      expect(createTask?.inputSchema.properties?.tree?.properties?.nodes?.items?.properties)
+        .not.toHaveProperty("destination");
+      expect(createTask?.inputSchema.properties?.tree?.properties?.nodes?.items?.properties)
+        .not.toHaveProperty("kind");
+      expect(createTask?.inputSchema.properties?.tree?.properties?.nodes?.items?.properties)
+        .not.toHaveProperty("idempotencyKey");
       expect(createTask?.outputSchema).toMatchObject({
         type: "object",
         additionalProperties: false,
@@ -158,6 +178,29 @@ describe("profile-specific server registration", () => {
           },
         },
       });
+      expect(createTask?.outputSchema.properties?.createdTree).toMatchObject({
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          nodes: {
+            type: "array",
+            minItems: 2,
+            maxItems: 5,
+            items: {
+              type: "object",
+              additionalProperties: false,
+              properties: {
+                task: {
+                  type: "object",
+                  additionalProperties: false,
+                  properties: { kind: { type: "string", enum: ["action", "action_group"] } },
+                },
+              },
+            },
+          },
+        },
+      });
+      expect(createTask?.outputSchema.required).not.toContain("createdTree");
       const locations = createTask?.outputSchema.properties?.created?.properties
         ?.location?.anyOf ?? [];
       expect(locations).toHaveLength(3);
@@ -182,6 +225,10 @@ describe("profile-specific server registration", () => {
       expect(createTask?.description).toContain("fresh get_task read");
       expect(createTask?.description).toContain("ordinary Action Group");
       expect(createTask?.description).toContain("reparenting");
+      expect(createTask?.description).toContain("single-root action tree");
+      expect(createTask?.description).toContain("runtime gate may be disabled");
+      expect(createTask?.description).toContain("partial_success");
+      expect(createTask?.description).toContain("outcome_unknown");
     } finally {
       await client.close();
       await server.close();

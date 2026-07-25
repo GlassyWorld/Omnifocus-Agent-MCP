@@ -2,8 +2,8 @@
 
 ## 状态
 
-有条件接受；Phase 0、Phase 1 与 registration-unreachable Phase 2 已完成，等待 Phase 3
-的独立明确批准。
+有条件接受；Phase 0、Phase 1、registration-unreachable Phase 2 与 fail-closed public
+contract Phase 3 已完成，等待 Phase 4 的独立明确批准。
 
 本 ADR 已完成 Phase 0 风险验证与 Phase 1 纯 Domain/Ledger 基础。证据分别见
 [`PHASE0_CREATE_TASK_TREE_V5_EVIDENCE.md`](../../design/create-task/PHASE0_CREATE_TASK_TREE_V5_EVIDENCE.md)
@@ -11,11 +11,14 @@
 [`PHASE1_CREATE_TASK_TREE_V5_EVIDENCE.md`](../../design/create-task/PHASE1_CREATE_TASK_TREE_V5_EVIDENCE.md)。
 Phase 2 证据见
 [`PHASE2_CREATE_TASK_TREE_V5_EVIDENCE.md`](../../design/create-task/PHASE2_CREATE_TASK_TREE_V5_EVIDENCE.md)。
+Phase 3 证据见
+[`PHASE3_CREATE_TASK_TREE_V5_EVIDENCE.md`](../../design/create-task/PHASE3_CREATE_TASK_TREE_V5_EVIDENCE.md)。
 Phase 2 只授权 registration-unreachable、不可由生产注册路径到达、不得连接真实
 OmniFocus 的 Tree internals。该批准不授权公开 Schema 变更、真实 OmniFocus mutation、
 生产部署、feature flag 启用、Canary 或 Phase 3。
 
-进入 Phase 3 或任何真实客户端/OmniFocus 验收仍须再次获得明确批准。
+Phase 3 只授权代码层 public contract 与本地 wire 验证。任何真实客户端、Tunnel、部署或
+OmniFocus 验收仍须再次获得明确批准。
 
 ## 背景
 
@@ -197,6 +200,31 @@ Project name、Parent name、path、prepared token 或其他 mutation 字段。
 - 同一 Parent 下的 public 相对顺序是要求的 sibling order；
 - canonicalizer 不重排 sibling。
 
+### Public `nodeId` 映射边界
+
+初次执行和 replay 的 public `nodeId` 只能来自本次请求经 strict parser、canonicalizer
+和 topology validator 产生的 `TreeExecutionPlan`。实现必须使用独立、纯内存的映射边界：
+
+```ts
+mapTreeEvidenceToPublicReport({
+  plan,
+  evidence,
+});
+```
+
+调用该边界前必须已经证明当前 plan fingerprint 与 Tree record 的 `payloadHash` 相同。
+映射只按 frozen canonical ordinal 关联，禁止根据 Task name、Task ID、hash 或数组位置之外
+的推断重新关联节点。
+
+- Tree Ledger 继续只保存 `nodeIdHash`，不保存原始 `nodeId`；
+- same key、same fingerprint 的初次结果和 replay 可以由 ordinal 映射回本次请求的
+  public `nodeId`；
+- same key、different fingerprint 时，不得用当前请求 `nodeId` 解释旧 record；
+- namespace collision、record corruption、unknown version、checksum 或 transition invariant
+  failure 等无法证明 payload identity 的错误不得返回 public `nodeId`；
+- replay window 过期继续只返回最小 ordinal/status evidence，不恢复 public `nodeId`；
+- Ledger、audit 和日志均不得记录原始 `nodeId`；audit 和日志也不得记录 `nodeIdHash`。
+
 ### Action Group 语义
 
 public payload 不声明 Task kind：
@@ -212,7 +240,19 @@ public payload 不声明 Task kind：
 
 ## 规模边界
 
-Phase 0 以以下值作为待验证的绝对设计上限：
+实现使用三个互不混淆的规模常量：
+
+```ts
+TREE_ABSOLUTE_DESIGN_NODE_LIMIT = 20;
+TREE_PHASE0_CANDIDATE_CANARY_NODE_LIMIT = 5;
+TREE_PUBLIC_DISABLED_CONTRACT_NODE_LIMIT = 5;
+```
+
+其中绝对设计上限覆盖内部 Domain 与 fake harness；Phase 0 候选值只记录本地风险验证
+结论；Phase 3 public disabled contract 固定为总节点数 2–5，因此公开
+`tree.nodes` 为 `min=1`、`max=4`。
+
+Phase 0 以以下值作为绝对设计边界：
 
 - 总节点数 2–20，包含根节点；
 - 最大深度 5，根节点深度为 1；
@@ -223,9 +263,10 @@ Phase 0 以以下值作为待验证的绝对设计上限：
 - canonical JSON UTF-8 最多 96 KiB；
 - 单节点 name、note、日期、estimate 和 Unicode 约束继续使用 V4 契约。
 
-20 是安全设计上限，不自动成为正式生产上限。Phase 0 只根据本地 SDK/protocol 和
-deterministic fake harness 产生候选 Canary 上限；Phase 5 再根据真实受控 Canary
-冻结正式生产上限，并且只能小于或等于 20。
+20 是安全设计上限，不自动成为正式生产上限。Phase 3 发布的 5 只是 gate 默认关闭时
+的 public contract 上限；Phase 5 再根据真实受控 Canary 冻结正式生产上限，结果可以
+是 5 或更低。任何未来提高到 6–20 的决定，都必须重新运行 Schema、客户端、Tunnel、
+延迟和 Canary 评审。
 
 如果生产上限低于绝对上限，public Schema、runtime parser、Tool description 和测试必须
 使用同一个实际值，不能只在说明文字中收窄。
@@ -875,8 +916,10 @@ Phase 2 verifier 分为 field、group-formed、per-parent structure 与 final fu
 }
 ```
 
-error response、audit 和生产日志不得包含 Task name、note、Tag ID 或目标路径。面向
-调用者的错误证据可以使用其原本提供的 `nodeId` 和已经创建的 Task ID。
+error response、audit 和生产日志不得包含 Task name、note、Tag ID 或目标路径。只有在
+当前 strict-parsed plan fingerprint 已与 record `payloadHash` 匹配后，面向调用者的错误
+证据才能通过 ordinal 映射使用其本次提供的 `nodeId` 和已经创建的 Task ID；无法证明
+payload identity 或 replay window 已过期时只能返回隐私安全的 ordinal/status evidence。
 
 ## Replay 与过期语义
 
@@ -1023,19 +1066,22 @@ crash normalization、abort safe boundary、failure aggregation 和 replay harne
 
 ### Phase 3：Fail-Closed Public Contract
 
-在 Tree gate 默认关闭下发布 optional `tree` contract、Tool description、Server
-Instructions 和 wire/registration tests。完成实际 ChatGPT Schema 展示、参数提交与
-禁写 UI 验收；Tree gate 保持关闭，不允许 Tree mutation。
+已完成。在 Tree gate 默认关闭下实现代码层 optional `tree` contract、handler、gate、registration、
+Tool description、Server Instructions 和本地 wire/registration tests。Phase 3 不部署，
+不执行 Tunnel Reload、ChatGPT App Refresh、真实客户端调用或真实 OmniFocus read/mutation；
+Tree gate 不得被启用。
 
 ### Phase 4：禁写客户端验收
 
 证明 Tree gate 在 lock、Ledger、read、JXA 和 OmniFocus 之前拒绝，并证明所有 V4
-调用保持当前行为。完成真实 Tunnel 路径的 disabled contract、timeout boundary、audit
-allowlist 和零 mutation 验收。
+调用保持当前行为。经单独批准后，完成真实部署、Tunnel/ChatGPT disabled contract、
+Schema 展示、参数提交、UI、timeout boundary、audit allowlist 和零 mutation 验收；
+Tree gate 继续保持关闭。
 
 ### Phase 5：隔离单次 Canary
 
-必须单独获得真实 OmniFocus mutation 授权。使用最小、可人工识别和清理的树，覆盖：
+必须单独获得真实 OmniFocus mutation 授权，且这是首次允许单次真实 Tree mutation
+Canary 的阶段。使用最小、可人工识别和清理的树，覆盖：
 
 - nested Action Group；
 - sibling order；

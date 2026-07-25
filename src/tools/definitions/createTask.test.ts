@@ -6,6 +6,7 @@ import { CreateTaskOperationError } from "../../domain/taskCreation/createTaskEr
 import {
   type CreateTaskCanaryAuditRecord,
   type CreateTaskHandlerService,
+  type CreateTaskTreeHandlerService,
   handler,
   inputSchema,
   schema,
@@ -78,12 +79,68 @@ const taggedParentSuccess = {
   created: { ...parentSuccess.created, tagIds: ["tag-a"] },
 };
 
+const treeInput = {
+  ...inboxInput,
+  name: "Tree root",
+  tree: {
+    rootNodeId: "root",
+    nodes: [
+      { nodeId: "child-a", parentNodeId: "root", name: "Child A" },
+      { nodeId: "child-b", parentNodeId: "root", name: "Child B" },
+    ],
+  },
+};
+const treeEnabledEnv = {
+  OMNIFOCUS_CREATE_TASK_ENABLED: "true",
+  OMNIFOCUS_CREATE_TASK_TREE_ENABLED: "true",
+};
+
+function createdTreeTask(id: string, name: string, kind: "action" | "action_group") {
+  return {
+    id,
+    name,
+    note: "",
+    location: { kind: "inbox" as const },
+    plannedDate: null,
+    dueDate: null,
+    deferDate: null,
+    flagged: false,
+    estimatedMinutes: null,
+    kind,
+  };
+}
+
+function verifiedTreeService(replayed = false): CreateTaskTreeHandlerService {
+  return {
+    execute: vi.fn(async request => ({
+      status: "verified" as const,
+      payloadHash: request.payloadHash,
+      replayed,
+      reportComplete: true,
+      mayHaveWritten: true,
+      retrySafe: false as const,
+      replayUntil: "2026-07-26T00:00:00.000Z",
+      nodes: request.plan.nodes.map(node => ({
+        ordinal: node.ordinal,
+        state: node.expectedKind === "action" ? "field_verified" as const : "structure_verified" as const,
+        taskId: `task-${node.ordinal}`,
+      })),
+      notAttemptedOrdinals: [],
+      tasks: request.plan.nodes.map(node => ({
+        ordinal: node.ordinal,
+        task: createdTreeTask(`task-${node.ordinal}`, node.name, node.expectedKind),
+      })),
+      warnings: [],
+    })),
+  };
+}
+
 function extra(requestId: string | number = 1) {
   return { requestId } as Parameters<typeof handler>[1];
 }
 
 describe("create_task handler", () => {
-  it("publishes a strict V4 schema with three destinations and optional bounded tagIds", () => {
+  it("publishes the strict V4 root plus an optional strict bounded Tree", () => {
     expect(Object.keys(schema.shape).sort()).toEqual([
       "deferDate",
       "destination",
@@ -95,6 +152,7 @@ describe("create_task handler", () => {
       "note",
       "plannedDate",
       "tagIds",
+      "tree",
     ]);
     expect(schema.safeParse(inboxInput).success).toBe(true);
     expect(schema.safeParse({ name: "Task", idempotencyKey: key }).success).toBe(false);
@@ -115,6 +173,246 @@ describe("create_task handler", () => {
       destination: { ...parentInput.destination, projectId: "project-1" },
     }).success).toBe(false);
     expect(schema.safeParse(parentInput).success).toBe(true);
+    expect(schema.safeParse(treeInput).success).toBe(true);
+    expect(schema.safeParse({
+      ...treeInput,
+      tree: { ...treeInput.tree, extra: true },
+    }).success).toBe(false);
+    expect(schema.safeParse({
+      ...treeInput,
+      tree: {
+        ...treeInput.tree,
+        nodes: treeInput.tree.nodes.map(node => ({ ...node, destination: { kind: "inbox" } })),
+      },
+    }).success).toBe(false);
+    expect(schema.safeParse({
+      ...treeInput,
+      tree: {
+        rootNodeId: "root",
+        nodes: Array.from({ length: 5 }, (_, index) => ({
+          nodeId: `child-${index}`,
+          parentNodeId: "root",
+          name: `Child ${index}`,
+        })),
+      },
+    }).success).toBe(false);
+  });
+
+  it("fails closed at the Tree gate before any Tree dependency", async () => {
+    const lock = vi.fn();
+    const ledger = vi.fn();
+    const facts = vi.fn();
+    const observation = vi.fn();
+    const jxa = vi.fn();
+    const treeService: CreateTaskTreeHandlerService = {
+      execute: vi.fn(async () => {
+        lock(); ledger(); facts(); observation(); jxa();
+        throw new Error("unreachable");
+      }),
+    };
+    const records: CreateTaskCanaryAuditRecord[] = [];
+    const result = await handler(
+      treeInput,
+      extra("private-tree-request"),
+      undefined,
+      enabledEnv,
+      record => records.push(record),
+      treeService,
+    );
+    expect(JSON.parse(result.content[0].text).error).toEqual(expect.objectContaining({
+      code: "write_disabled",
+      reason: "tree_creation_disabled",
+      mayHaveWritten: false,
+      retrySafe: false,
+    }));
+    expect(treeService.execute).not.toHaveBeenCalled();
+    for (const dependency of [lock, ledger, facts, observation, jxa]) {
+      expect(dependency).not.toHaveBeenCalled();
+    }
+    expect(records[0]).toMatchObject({
+      branch: "tree",
+      resultCode: "write_disabled.tree_creation_disabled",
+    });
+    expect(JSON.stringify(records)).not.toContain("root");
+    expect(JSON.stringify(records)).not.toContain("child-a");
+  });
+
+  it("routes a Tree success and maps frozen ordinals to public nodeId order", async () => {
+    for (const replayed of [false, true]) {
+      const treeService = verifiedTreeService(replayed);
+      const result = await handler(
+        treeInput,
+        extra(),
+        undefined,
+        treeEnabledEnv,
+        vi.fn(),
+        treeService,
+      );
+      expect(result).not.toHaveProperty("isError");
+      expect(result.structuredContent.createdTree.nodes.map((node: any) => node.nodeId))
+        .toEqual(["root", "child-a", "child-b"]);
+      expect(result.structuredContent.createdTree.nodes.map((node: any) => node.task.kind))
+        .toEqual(["action_group", "action", "action"]);
+      expect(result.structuredContent.idempotency.replayed).toBe(replayed);
+      expect(JSON.parse(result.content[0].text)).toEqual(result.structuredContent);
+      expect(treeService.execute).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it.each([
+    ["partial_success", "partial_success", true],
+    ["verification_failed", "verification_failed", false],
+    ["outcome_unknown", "outcome_unknown", false],
+  ] as const)("maps %s with fingerprint-proven public node IDs", async (status, code, reportComplete) => {
+    const treeService: CreateTaskTreeHandlerService = {
+      execute: vi.fn(async request => ({
+        status,
+        payloadHash: request.payloadHash,
+        replayed: false,
+        reportComplete,
+        mayHaveWritten: true,
+        retrySafe: false as const,
+        reason: status === "verification_failed" ? "readback_unavailable" : undefined,
+        failureScope: status === "partial_success" ? "parent_structure" as const : "node" as const,
+        failedOrdinal: 1,
+        nodes: [{ ordinal: 0, state: "structure_verified" as const, taskId: "task-0" }],
+        notAttemptedOrdinals: [2],
+      })),
+    };
+    const result = await handler(treeInput, extra(), undefined, treeEnabledEnv, vi.fn(), treeService);
+    const error = JSON.parse(result.content[0].text).error;
+    expect(result.isError).toBe(true);
+    expect(error).toMatchObject({
+      code,
+      failedNodeId: "child-a",
+      knownNodes: [{ nodeId: "root", taskId: "task-0" }],
+      notAttemptedNodeIds: ["child-b"],
+      mayHaveWritten: true,
+      retrySafe: false,
+    });
+  });
+
+  it("does not expose current request nodeId when the service evidence fingerprint differs", async () => {
+    const treeService: CreateTaskTreeHandlerService = {
+      execute: vi.fn(async () => ({
+        status: "partial_success",
+        payloadHash: "different-fingerprint",
+        replayed: true,
+        reportComplete: true,
+        mayHaveWritten: true,
+        retrySafe: false,
+        nodes: [{ ordinal: 0, state: "task_created", taskId: "task-private" }],
+        notAttemptedOrdinals: [1, 2],
+      })),
+    };
+    const result = await handler(treeInput, extra(), undefined, treeEnabledEnv, vi.fn(), treeService);
+    const serialized = result.content[0].text;
+    expect(JSON.parse(serialized).error.code).toBe("internal_error");
+    expect(serialized).not.toContain("root");
+    expect(serialized).not.toContain("child-a");
+    expect(serialized).not.toContain("task-private");
+  });
+
+  it.each([
+    ["ledger_invariant_failed", "namespace_collision", true],
+    ["idempotency_conflict", undefined, true],
+  ] as const)("keeps Tree %s errors identity-free", async (code, reason, mayHaveWritten) => {
+    const treeService: CreateTaskTreeHandlerService = {
+      execute: vi.fn(async () => {
+        throw new CreateTaskOperationError({
+          code,
+          reason,
+          message: "root child-a private-task private-tag private-destination private-key",
+          mayHaveWritten,
+          retrySafe: false,
+          taskId: "private-task-id",
+          idempotencyKey: "private-key",
+        });
+      }),
+    };
+    const records: CreateTaskCanaryAuditRecord[] = [];
+    const result = await handler(
+      treeInput, extra(), undefined, treeEnabledEnv,
+      record => records.push(record), treeService,
+    );
+    const serialized = result.content[0].text;
+    expect(JSON.parse(serialized).error).toMatchObject({ code, mayHaveWritten, retrySafe: false });
+    for (const privateValue of [
+      "root", "child-a", "private-task", "private-tag", "private-destination", "private-key",
+    ]) {
+      expect(serialized).not.toContain(privateValue);
+      expect(JSON.stringify(records)).not.toContain(privateValue);
+    }
+    expect(records[0]).toMatchObject({
+      branch: "tree",
+      resultCode: reason === undefined ? code : `${code}.${reason}`,
+    });
+  });
+
+  it("does not invent failedNodeId for aggregate partial failure", async () => {
+    const treeService: CreateTaskTreeHandlerService = {
+      execute: vi.fn(async request => ({
+        status: "partial_success",
+        payloadHash: request.payloadHash,
+        replayed: false,
+        reportComplete: true,
+        mayHaveWritten: true,
+        retrySafe: false,
+        failureScope: "tree",
+        nodes: [{ ordinal: 0, state: "structure_verified", taskId: "task-0" }],
+        notAttemptedOrdinals: [1, 2],
+      })),
+    };
+    const result = await handler(treeInput, extra(), undefined, treeEnabledEnv, vi.fn(), treeService);
+    const error = JSON.parse(result.content[0].text).error;
+    expect(error.failureScope).toBe("tree");
+    expect(error).not.toHaveProperty("failedNodeId");
+  });
+
+  it("returns only ordinal/status evidence after the replay window expires", async () => {
+    const treeService: CreateTaskTreeHandlerService = {
+      execute: vi.fn(async request => ({
+        status: "replay_window_expired",
+        payloadHash: request.payloadHash,
+        replayed: true,
+        reportComplete: false,
+        mayHaveWritten: true,
+        retrySafe: false,
+        nodes: [{ ordinal: 0, state: "structure_verified" }],
+        notAttemptedOrdinals: [1, 2],
+      })),
+    };
+    const result = await handler(treeInput, extra(), undefined, treeEnabledEnv, vi.fn(), treeService);
+    const serialized = result.content[0].text;
+    expect(JSON.parse(serialized).error).toMatchObject({
+      code: "duplicate_request",
+      reason: "replay_window_expired",
+      knownOrdinals: [{ ordinal: 0, state: "structure_verified" }],
+      notAttemptedOrdinals: [1, 2],
+    });
+    expect(serialized).not.toContain("child-a");
+    expect(serialized).not.toContain("root");
+  });
+
+  it("applies destination and any-node Tag gates before Tree service", async () => {
+    const treeService = verifiedTreeService();
+    const projectResult = await handler(
+      { ...treeInput, destination: { kind: "project", projectId: "project-private" } },
+      extra(), undefined, treeEnabledEnv, vi.fn(), treeService,
+    );
+    expect(JSON.parse(projectResult.content[0].text).error.reason).toBe("project_placement_disabled");
+    const tagResult = await handler(
+      {
+        ...treeInput,
+        tree: {
+          ...treeInput.tree,
+          nodes: [{ ...treeInput.tree.nodes[0], tagIds: ["tag-private"] }],
+        },
+      },
+      extra(), undefined, treeEnabledEnv, vi.fn(), treeService,
+    );
+    expect(JSON.parse(tagResult.content[0].text).error.reason).toBe("tag_assignment_disabled");
+    expect(treeService.execute).not.toHaveBeenCalled();
   });
 
   it("publishes Parent fail-closed before service with a reason-qualified audit", async () => {
@@ -169,6 +467,7 @@ describe("create_task handler", () => {
     const service: CreateTaskHandlerService = { execute: vi.fn().mockResolvedValue(success) };
     const result = await handler(inboxInput, extra(), service, enabledEnv, vi.fn());
     expect(result).not.toHaveProperty("isError");
+    expect(result.structuredContent).not.toHaveProperty("createdTree");
     expect(JSON.parse(result.content[0].text)).toEqual(result.structuredContent);
     expect(service.execute).toHaveBeenCalledWith(inboxInput, key);
   });
@@ -182,7 +481,7 @@ describe("create_task handler", () => {
     const service: CreateTaskHandlerService = {
       execute: vi.fn().mockRejectedValue(new CreateTaskOperationError({
         code: "ledger_invariant_failed",
-        message: "The create_task idempotency key exists in both V4 and V5 Ledger namespaces.",
+        message: "private-root private-child private-key destination-private",
         reason: "namespace_collision",
         mayHaveWritten: true,
         retrySafe: false,
@@ -198,7 +497,7 @@ describe("create_task handler", () => {
     );
     expect(JSON.parse(result.content[0].text).error).toEqual({
       code: "ledger_invariant_failed",
-      message: "The create_task idempotency key exists in both V4 and V5 Ledger namespaces.",
+      message: "The create_task Ledger invariant could not be proven safely.",
       reason: "namespace_collision",
       mayHaveWritten: true,
       retrySafe: false,
@@ -208,6 +507,9 @@ describe("create_task handler", () => {
     expect(JSON.stringify(records)).not.toContain("Private collision payload");
     expect(JSON.stringify(records)).not.toContain(privateInput.idempotencyKey);
     expect(JSON.stringify(records)).not.toContain("private-request-id");
+    expect(result.content[0].text).not.toContain("private-root");
+    expect(result.content[0].text).not.toContain("private-child");
+    expect(result.content[0].text).not.toContain("destination-private");
   });
 
   it("rejects duplicate tagged intent before gates or service", async () => {

@@ -98,6 +98,19 @@ describe("getServerInstructions", () => {
     expect(instructions).toContain("tag_assignment_disabled");
     expect(instructions).toContain("full root-to-self path segments");
     expect(instructions).toContain("If truncated=true");
+    expect(instructions).toContain("complete single-root action tree");
+    expect(instructions).toContain("tree_creation_disabled");
+    expect(instructions).toContain("restate that exact final tree");
+    expect(instructions).toContain("obtain explicit confirmation of that exact version");
+    expect(instructions).toContain("Any semantic payload change requires renewed confirmation");
+    expect(instructions).toContain("new idempotencyKey");
+    expect(instructions).toContain("only for actionable structure");
+    expect(instructions).toContain("Only success=true means the complete tree");
+    expect(instructions).toContain("partial_success");
+    expect(instructions).toContain("verification_failed");
+    expect(instructions).toContain("outcome_unknown");
+    expect(instructions).toContain("Never automatically retry, continue, or supplement");
+    expect(instructions).toContain("never describe any of those three results as creating no tasks");
   });
 
   it("keeps full-profile guidance and requires explicit write authorization", () => {

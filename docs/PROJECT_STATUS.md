@@ -104,6 +104,11 @@ Domain read 能力：
 - `mayHaveWritten` 错误语义
 - fail-closed disabled response
 
+Tree V5 当前只发布 fail-closed wire contract：`create_task` public schema 包含 optional
+strict `tree`（总节点数 2–5）和 optional `createdTree`。独立
+`OMNIFOCUS_CREATE_TASK_TREE_ENABLED` gate 默认关闭，生产注册路径没有可写 Tree runtime；
+因此这不是当前已启用的 mutation 能力。
+
 ## 当前 `create_task` 边界
 
 允许范围，仅限用户明确请求创建一个 OmniFocus Task 时：
@@ -144,8 +149,10 @@ Domain read 能力：
 - `create_task` Tree V5 Phase 0 风险验证与 Phase 1 纯 Domain、Tree Ledger version 2、
   shared lock/key claim guard，以及 Phase 2 整树单锁 TreeService、专用 batchParent
   provenance、single-node primitive contract、strict observation/verifier、crash/abort/replay
-  internals；全部保持 registration-unreachable，测试只使用 deterministic fake，未发布
-  Tree public contract，未连接或写入真实 OmniFocus
+  internals；Phase 3 已发布 optional strict Tree input/output contract、默认关闭 gate、
+  handler routing、public error/nodeId mapping、Tool description、Server Instructions 与本地
+  wire tests。测试只使用 deterministic fake；未部署，未启用 Tree gate，未连接或写入真实
+  OmniFocus
 
 当前进行中：
 
@@ -172,8 +179,8 @@ Domain read 能力：
 - repeat / notifications
 - 自动 Tag 创建或 Tag CRUD
 - AI 根据分析结果自动写回 OmniFocus
-- `create_task` Tree V5 Phase 3 public Schema/默认关闭 gate、Phase 4 客户端禁写验收、真实
-  mutation、部署和 Canary
+- `create_task` Tree V5 Phase 4 真实部署与客户端/Tunnel 禁写验收、Phase 5 单次真实
+  mutation Canary，以及任何正式启用
 
 ## 修改代码前必须阅读
 

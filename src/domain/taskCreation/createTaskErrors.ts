@@ -20,6 +20,7 @@ export type CreateTaskErrorCode =
   | "tag_validation_failed"
   | "verification_failed"
   | "partial_success"
+  | "outcome_unknown"
   | "replay_target_unavailable"
   | "internal_error";
 

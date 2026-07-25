@@ -12,8 +12,8 @@ import {
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-describe("create_task Tree V5 Phase 2 production isolation", () => {
-  it("keeps the production V4 public input/output surface byte-shape unchanged", () => {
+describe("create_task Tree V5 Phase 3 production isolation", () => {
+  it("publishes only optional Tree additions on the existing strict V4 surface", () => {
     expect(Object.keys(productionCreateTaskInputSchema.shape).sort()).toEqual([
       "deferDate",
       "destination",
@@ -25,15 +25,17 @@ describe("create_task Tree V5 Phase 2 production isolation", () => {
       "note",
       "plannedDate",
       "tagIds",
+      "tree",
     ]);
     expect(Object.keys(productionCreateTaskOutputShape)).toEqual([
       "success",
       "created",
       "idempotency",
       "warnings",
+      "createdTree",
     ]);
-    expect(productionCreateTaskInputSchema.shape).not.toHaveProperty("tree");
-    expect(productionCreateTaskOutputShape).not.toHaveProperty("createdTree");
+    expect(productionCreateTaskInputSchema.shape).toHaveProperty("tree");
+    expect(productionCreateTaskOutputShape).toHaveProperty("createdTree");
   });
 
   it("keeps the exact personal-production Tool set and no Tree Tool", () => {
@@ -48,7 +50,7 @@ describe("create_task Tree V5 Phase 2 production isolation", () => {
     expect(PERSONAL_PRODUCTION_TOOL_NAMES.some(name => name.includes("tree"))).toBe(false);
   });
 
-  it("has no production handler, registration, instructions or flag import path to Phase 2 internals", async () => {
+  it("does not make the Phase 2 mutating internals reachable from production registration", async () => {
     const sources = await Promise.all([
       readFile(join(here, "..", "..", "tools", "definitions", "createTask.ts"), "utf8"),
       readFile(join(here, "..", "..", "serverRegistration.ts"), "utf8"),
@@ -56,9 +58,9 @@ describe("create_task Tree V5 Phase 2 production isolation", () => {
     ]);
     for (const source of sources) {
       expect(source).not.toContain("CreateTaskTreeService");
-      expect(source).not.toContain("createTaskTreeNode");
-      expect(source).not.toContain("OMNIFOCUS_CREATE_TASK_TREE_ENABLED");
-      expect(source).not.toContain("createdTree");
+      expect(source).not.toContain("createTaskTreeNodePrimitive");
+      expect(source).not.toContain("createTaskTreeObservation");
+      expect(source).not.toContain("CreateTaskTreeLedger");
     }
   });
 });

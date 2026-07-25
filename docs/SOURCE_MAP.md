@@ -35,7 +35,7 @@
 | 当前 Profile 选择逻辑 | `src/config/serverProfile.ts` | `src/config/serverProfile.test.ts` | 默认行为由 resolver 代码定义。 |
 | Domain-first 架构原则 | `docs/architecture/decisions/ADR-001-domain-first-architecture.md` | `docs/DEVELOPMENT.md`、`src/domain/**` | 不绕过 Adapter / Domain / Mapper 边界。 |
 | AI 与 mutation 边界 | `docs/architecture/decisions/ADR-005-ai-boundary.md` | `src/serverInstructions.ts`、相关测试 | 分析、建议、计划不等于 mutation 授权。 |
-| `create_task` 总体契约 | `docs/architecture/decisions/ADR-006-controlled-create-task-v1.md` + accepted amendments | `docs/design/create-task/README.md`、Phase acceptance docs | ADR-006 包含历史文本，阅读时必须结合 amendment 与当前状态。 |
+| `create_task` 总体契约 | `docs/architecture/decisions/ADR-006-controlled-create-task-v1.md` + accepted amendments；`docs/architecture/decisions/ADR-007-controlled-create-task-tree-v5.md` | `docs/design/create-task/README.md`、Phase acceptance docs | ADR-006 是 V4 单任务契约；ADR-007 是默认关闭的 V5 Tree 分支契约，均须结合当前状态。 |
 | `create_task` 当前 public schema | `src/tools/definitions/createTask.ts` | `src/domain/taskCreation/*Schemas.ts`、`src/serverRegistration.test.ts` | wire schema 必须保持 strict 且 client-visible。 |
 | `create_task` runtime 行为 | `src/domain/taskCreation/` | Ledger、verifier、service、primitive tests | 保持 feature gates、Ledger、lock、verification、错误语义。 |
 | mutation error semantics | `src/domain/taskCreation/createTaskErrors.ts` | Ledger、verifier、service tests | 重点确认 `mayHaveWritten`、`retrySafe`、fail-closed、partial success 和 replay 语义。 |
