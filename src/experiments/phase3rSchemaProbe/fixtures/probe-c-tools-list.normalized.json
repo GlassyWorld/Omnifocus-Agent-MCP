@@ -1,0 +1,268 @@
+{
+  "tools": [
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Phase 3R explicit-branch compatibility probe; static and non-mutating. [PHASE3R_SCHEMA_PROBE_C]",
+      "execution": {
+        "taskSupport": "forbidden"
+      },
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "requestKind": {
+            "enum": [
+              "single",
+              "tree"
+            ],
+            "type": "string"
+          },
+          "single": {
+            "additionalProperties": false,
+            "properties": {
+              "deferDate": {
+                "$ref": "#/properties/single/properties/plannedDate"
+              },
+              "destination": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "kind": {
+                        "const": "inbox",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "kind": {
+                        "const": "project",
+                        "type": "string"
+                      },
+                      "projectId": {
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "projectId"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "kind": {
+                        "const": "parentTask",
+                        "type": "string"
+                      },
+                      "parentTaskId": {
+                        "$ref": "#/properties/single/properties/destination/anyOf/1/properties/projectId"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "parentTaskId"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              },
+              "dueDate": {
+                "$ref": "#/properties/single/properties/plannedDate"
+              },
+              "estimatedMinutes": {
+                "exclusiveMinimum": 0,
+                "maximum": 10080,
+                "type": "integer"
+              },
+              "flagged": {
+                "type": "boolean"
+              },
+              "idempotencyKey": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "name": {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              "note": {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              "plannedDate": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "tagIds": {
+                "description": "1-5 unique canonical IDs of existing OmniFocus Tags; names, paths, and automatic Tag creation are not accepted.",
+                "items": {
+                  "$ref": "#/properties/single/properties/destination/anyOf/1/properties/projectId"
+                },
+                "maxItems": 5,
+                "minItems": 1,
+                "type": "array"
+              }
+            },
+            "required": [
+              "name",
+              "destination",
+              "idempotencyKey"
+            ],
+            "type": "object"
+          },
+          "tree": {
+            "additionalProperties": false,
+            "properties": {
+              "deferDate": {
+                "$ref": "#/properties/single/properties/deferDate"
+              },
+              "destination": {
+                "$ref": "#/properties/single/properties/destination"
+              },
+              "dueDate": {
+                "$ref": "#/properties/single/properties/dueDate"
+              },
+              "estimatedMinutes": {
+                "$ref": "#/properties/single/properties/estimatedMinutes"
+              },
+              "flagged": {
+                "$ref": "#/properties/single/properties/flagged"
+              },
+              "idempotencyKey": {
+                "$ref": "#/properties/single/properties/idempotencyKey"
+              },
+              "name": {
+                "$ref": "#/properties/single/properties/name"
+              },
+              "note": {
+                "$ref": "#/properties/single/properties/note"
+              },
+              "plannedDate": {
+                "$ref": "#/properties/single/properties/plannedDate"
+              },
+              "tagIds": {
+                "$ref": "#/properties/single/properties/tagIds"
+              },
+              "tree": {
+                "additionalProperties": false,
+                "properties": {
+                  "nodes": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "deferDate": {
+                          "$ref": "#/properties/single/properties/deferDate"
+                        },
+                        "dueDate": {
+                          "$ref": "#/properties/single/properties/dueDate"
+                        },
+                        "estimatedMinutes": {
+                          "$ref": "#/properties/single/properties/estimatedMinutes"
+                        },
+                        "flagged": {
+                          "$ref": "#/properties/single/properties/flagged"
+                        },
+                        "name": {
+                          "$ref": "#/properties/single/properties/name"
+                        },
+                        "nodeId": {
+                          "$ref": "#/properties/tree/properties/tree/properties/rootNodeId"
+                        },
+                        "note": {
+                          "$ref": "#/properties/single/properties/note"
+                        },
+                        "parentNodeId": {
+                          "$ref": "#/properties/tree/properties/tree/properties/rootNodeId"
+                        },
+                        "plannedDate": {
+                          "$ref": "#/properties/single/properties/plannedDate"
+                        },
+                        "tagIds": {
+                          "items": {
+                            "$ref": "#/properties/single/properties/destination/anyOf/1/properties/projectId"
+                          },
+                          "maxItems": 5,
+                          "minItems": 1,
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "nodeId",
+                        "parentNodeId",
+                        "name"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 4,
+                    "minItems": 1,
+                    "type": "array"
+                  },
+                  "rootNodeId": {
+                    "pattern": "^[A-Za-z0-9._:-]{1,64}$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "rootNodeId",
+                  "nodes"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "name",
+              "destination",
+              "idempotencyKey",
+              "tree"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "requestKind"
+        ],
+        "type": "object"
+      },
+      "name": "create_task",
+      "outputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "probe": {
+            "enum": [
+              "A",
+              "B",
+              "C",
+              "D"
+            ],
+            "type": "string"
+          },
+          "success": {
+            "const": true,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success",
+          "probe"
+        ],
+        "type": "object"
+      }
+    }
+  ]
+}

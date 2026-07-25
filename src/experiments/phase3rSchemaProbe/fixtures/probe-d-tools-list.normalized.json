@@ -1,0 +1,211 @@
+{
+  "tools": [
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Phase 3R independent Tree schema compatibility probe; static and non-mutating. [PHASE3R_SCHEMA_PROBE_D]",
+      "execution": {
+        "taskSupport": "forbidden"
+      },
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "deferDate": {
+            "$ref": "#/properties/plannedDate"
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "const": "inbox",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "const": "project",
+                    "type": "string"
+                  },
+                  "projectId": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "projectId"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "const": "parentTask",
+                    "type": "string"
+                  },
+                  "parentTaskId": {
+                    "$ref": "#/properties/destination/anyOf/1/properties/projectId"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "parentTaskId"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "dueDate": {
+            "$ref": "#/properties/plannedDate"
+          },
+          "estimatedMinutes": {
+            "exclusiveMinimum": 0,
+            "maximum": 10080,
+            "type": "integer"
+          },
+          "flagged": {
+            "type": "boolean"
+          },
+          "idempotencyKey": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "note": {
+            "maxLength": 20000,
+            "type": "string"
+          },
+          "plannedDate": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "tagIds": {
+            "description": "1-5 unique canonical IDs of existing OmniFocus Tags; names, paths, and automatic Tag creation are not accepted.",
+            "items": {
+              "$ref": "#/properties/destination/anyOf/1/properties/projectId"
+            },
+            "maxItems": 5,
+            "minItems": 1,
+            "type": "array"
+          },
+          "tree": {
+            "additionalProperties": false,
+            "properties": {
+              "nodes": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "deferDate": {
+                      "$ref": "#/properties/deferDate"
+                    },
+                    "dueDate": {
+                      "$ref": "#/properties/dueDate"
+                    },
+                    "estimatedMinutes": {
+                      "$ref": "#/properties/estimatedMinutes"
+                    },
+                    "flagged": {
+                      "$ref": "#/properties/flagged"
+                    },
+                    "name": {
+                      "$ref": "#/properties/name"
+                    },
+                    "nodeId": {
+                      "$ref": "#/properties/tree/properties/rootNodeId"
+                    },
+                    "note": {
+                      "$ref": "#/properties/note"
+                    },
+                    "parentNodeId": {
+                      "$ref": "#/properties/tree/properties/rootNodeId"
+                    },
+                    "plannedDate": {
+                      "$ref": "#/properties/plannedDate"
+                    },
+                    "tagIds": {
+                      "items": {
+                        "$ref": "#/properties/destination/anyOf/1/properties/projectId"
+                      },
+                      "maxItems": 5,
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "nodeId",
+                    "parentNodeId",
+                    "name"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 4,
+                "minItems": 1,
+                "type": "array"
+              },
+              "rootNodeId": {
+                "pattern": "^[A-Za-z0-9._:-]{1,64}$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "rootNodeId",
+              "nodes"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "name",
+          "destination",
+          "idempotencyKey",
+          "tree"
+        ],
+        "type": "object"
+      },
+      "name": "phase3r_create_task_tree_schema_probe",
+      "outputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "probe": {
+            "enum": [
+              "A",
+              "B",
+              "C",
+              "D"
+            ],
+            "type": "string"
+          },
+          "success": {
+            "const": true,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success",
+          "probe"
+        ],
+        "type": "object"
+      }
+    }
+  ]
+}

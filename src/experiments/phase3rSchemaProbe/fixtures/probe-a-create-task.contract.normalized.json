@@ -1,0 +1,407 @@
+{
+  "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": false
+  },
+  "description": "Create one new OmniFocus task, or optionally one explicit single-root action tree of 2-5 total nodes. The Tree contract is published fail-closed and its independent runtime gate may be disabled. destination is required: Inbox, one exact Active Project canonical ID from a fresh get_project read, or one exact existing ordinary Action Group canonical ID from a fresh get_task read. Tree nodes may reference only earlier public nodeId values; they cannot provide destinations, kinds, OmniFocus parent IDs, or idempotency keys. Optional tagIds accepts 1-5 unique canonical IDs of existing Active Tags selected from fresh search_tags results; names and paths are never mutation identifiers, all requested Tags and ancestors are revalidated immediately before creation, and this Tool never creates Tags. Before a Tree call, restate the final tree, external destination, and every node's full Tag paths; AI-generated or changed structure requires explicit confirmation of that exact version and a fresh idempotencyKey. This server may return write_disabled without touching OmniFocus. partial_success, verification_failed, and outcome_unknown may represent created nodes and must never be automatically retried or supplemented. Repeats, notifications, edits, moves, reparenting, completion, deletion, fallback, silent Tag omission, automatic Tag creation, and generic batch CRUD are unsupported.",
+  "execution": {
+    "taskSupport": "forbidden"
+  },
+  "inputSchema": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "additionalProperties": false,
+    "properties": {
+      "deferDate": {
+        "$ref": "#/properties/plannedDate"
+      },
+      "destination": {
+        "anyOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "inbox",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "project",
+                "type": "string"
+              },
+              "projectId": {
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "projectId"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "parentTask",
+                "type": "string"
+              },
+              "parentTaskId": {
+                "$ref": "#/properties/destination/anyOf/1/properties/projectId"
+              }
+            },
+            "required": [
+              "kind",
+              "parentTaskId"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "dueDate": {
+        "$ref": "#/properties/plannedDate"
+      },
+      "estimatedMinutes": {
+        "exclusiveMinimum": 0,
+        "maximum": 10080,
+        "type": "integer"
+      },
+      "flagged": {
+        "type": "boolean"
+      },
+      "idempotencyKey": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "name": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      },
+      "note": {
+        "maxLength": 20000,
+        "type": "string"
+      },
+      "plannedDate": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "tagIds": {
+        "description": "1-5 unique canonical IDs of existing OmniFocus Tags; names, paths, and automatic Tag creation are not accepted.",
+        "items": {
+          "$ref": "#/properties/destination/anyOf/1/properties/projectId"
+        },
+        "maxItems": 5,
+        "minItems": 1,
+        "type": "array"
+      },
+      "tree": {
+        "additionalProperties": false,
+        "properties": {
+          "nodes": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "deferDate": {
+                  "$ref": "#/properties/deferDate"
+                },
+                "dueDate": {
+                  "$ref": "#/properties/dueDate"
+                },
+                "estimatedMinutes": {
+                  "$ref": "#/properties/estimatedMinutes"
+                },
+                "flagged": {
+                  "$ref": "#/properties/flagged"
+                },
+                "name": {
+                  "$ref": "#/properties/name"
+                },
+                "nodeId": {
+                  "$ref": "#/properties/tree/properties/rootNodeId"
+                },
+                "note": {
+                  "$ref": "#/properties/note"
+                },
+                "parentNodeId": {
+                  "$ref": "#/properties/tree/properties/rootNodeId"
+                },
+                "plannedDate": {
+                  "$ref": "#/properties/plannedDate"
+                },
+                "tagIds": {
+                  "items": {
+                    "$ref": "#/properties/destination/anyOf/1/properties/projectId"
+                  },
+                  "maxItems": 5,
+                  "minItems": 1,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "nodeId",
+                "parentNodeId",
+                "name"
+              ],
+              "type": "object"
+            },
+            "maxItems": 4,
+            "minItems": 1,
+            "type": "array"
+          },
+          "rootNodeId": {
+            "pattern": "^[A-Za-z0-9._:-]{1,64}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rootNodeId",
+          "nodes"
+        ],
+        "type": "object"
+      }
+    },
+    "required": [
+      "name",
+      "destination",
+      "idempotencyKey"
+    ],
+    "type": "object"
+  },
+  "name": "create_task",
+  "outputSchema": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "additionalProperties": false,
+    "properties": {
+      "created": {
+        "additionalProperties": false,
+        "properties": {
+          "deferDate": {
+            "anyOf": [
+              {
+                "$ref": "#/properties/created/properties/plannedDate/anyOf/0"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dueDate": {
+            "anyOf": [
+              {
+                "$ref": "#/properties/created/properties/plannedDate/anyOf/0"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "estimatedMinutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "flagged": {
+            "type": "boolean"
+          },
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "const": "inbox",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "const": "project",
+                    "type": "string"
+                  },
+                  "projectId": {
+                    "$ref": "#/properties/created/properties/tagIds/items"
+                  },
+                  "projectName": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "projectId",
+                  "projectName"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "const": "parentTask",
+                    "type": "string"
+                  },
+                  "parentTaskId": {
+                    "$ref": "#/properties/created/properties/tagIds/items"
+                  },
+                  "parentTaskName": {
+                    "type": "string"
+                  },
+                  "projectId": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/properties/created/properties/tagIds/items"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "projectName": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "parentTaskId",
+                  "parentTaskName",
+                  "projectId",
+                  "projectName"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "plannedDate": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tagIds": {
+            "description": "1-5 unique canonical IDs of existing OmniFocus Tags; names, paths, and automatic Tag creation are not accepted.",
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 5,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "note",
+          "plannedDate",
+          "dueDate",
+          "deferDate",
+          "flagged",
+          "estimatedMinutes",
+          "location"
+        ],
+        "type": "object"
+      },
+      "idempotency": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "replayed": {
+            "type": "boolean"
+          },
+          "replayUntil": {
+            "$ref": "#/properties/created/properties/plannedDate/anyOf/0"
+          }
+        },
+        "required": [
+          "key",
+          "replayed",
+          "replayUntil"
+        ],
+        "type": "object"
+      },
+      "success": {
+        "const": true,
+        "type": "boolean"
+      },
+      "warnings": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "enum": [
+                "planned_before_defer",
+                "planned_after_due",
+                "replayed_current_state_changed",
+                "project_state_changed_after_creation",
+                "project_state_unverified_after_creation",
+                "parent_state_changed_after_creation",
+                "parent_state_unverified_after_creation"
+              ],
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "message"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "success",
+      "created",
+      "idempotency",
+      "warnings"
+    ],
+    "type": "object"
+  }
+}

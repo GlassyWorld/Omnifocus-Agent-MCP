@@ -1,0 +1,31 @@
+{
+  "phase3Expected": {
+    "inputSchema": "6c1e6d54f16af3bd67c963512ef9050ac7bf37352509ee5ad7856306a59a6146",
+    "outputSchema": "98bb09689b22ab1d2c9be560f2f43afe2552f1a90851e1d90768a2592290466a",
+    "tool": "281cd5951234b812bf8dc849a7d60d3cec6e31f02d2e3f260a7bcac65b587e89"
+  },
+  "probes": {
+    "A": {
+      "contractTool": "f6b969a13fda9e866c840af5812bf353a6a31f62c0754f6d8761ed2561d3cb24",
+      "inputSchema": "6c1e6d54f16af3bd67c963512ef9050ac7bf37352509ee5ad7856306a59a6146",
+      "outputSchema": "37cb5098f836628cae70b30f59367eb4e6e095c09af241d4b74307733a1379eb",
+      "toolsList": "df8432fd9824b8558c07d9575f84b00008ce150f83a2e93a2777861509f42615"
+    },
+    "B": {
+      "contractTool": "281cd5951234b812bf8dc849a7d60d3cec6e31f02d2e3f260a7bcac65b587e89",
+      "inputSchema": "6c1e6d54f16af3bd67c963512ef9050ac7bf37352509ee5ad7856306a59a6146",
+      "outputSchema": "98bb09689b22ab1d2c9be560f2f43afe2552f1a90851e1d90768a2592290466a",
+      "toolsList": "f8d5a667a6d08c821ff6726afc9414ee6d6751b950107cdadc30b67a55f63a3a"
+    },
+    "C": {
+      "inputSchema": "ece19a97040405ac6b7d7a0f5e77ba94ac0f9169a936b84e646e1760d361f4e3",
+      "outputSchema": "9325caade07e72dfb285459c25f21e77fbc281c76d2b97d674f8d4001409c51e",
+      "toolsList": "813ff4766fab46b31fcac66b4f42a9904a01ec9efdd1d42474db8b0e208496d2"
+    },
+    "D": {
+      "inputSchema": "cb2d1a583a0a039af15506c20112183e26fecdb5cf3563dd7945e91106886ea6",
+      "outputSchema": "9325caade07e72dfb285459c25f21e77fbc281c76d2b97d674f8d4001409c51e",
+      "toolsList": "cc7b9891f590c30b2231711bebb538986cb42fbccf1035b453434ec6bcdaacbe"
+    }
+  }
+}
