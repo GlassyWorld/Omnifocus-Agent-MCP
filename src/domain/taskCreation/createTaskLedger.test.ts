@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, utimes, writeFile } from "fs/promises";
+import { mkdtemp, readFile, readdir, rm, stat, utimes, writeFile } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -44,6 +44,10 @@ describe("create_task durable idempotency ledger", () => {
     const record = await ledger().read(keyHash);
     expect(record).toMatchObject({ state: "verified", taskId: "task-1" });
     const raw = await readFile(join(directory, "records", `${keyHash}.json`), "utf8");
+    expect((await stat(directory)).mode & 0o777).toBe(0o700);
+    expect((await stat(join(directory, "records"))).mode & 0o777).toBe(0o700);
+    expect((await stat(join(directory, "records", `${keyHash}.json`))).mode & 0o777).toBe(0o600);
+    expect(await readdir(join(directory, "records"))).toEqual([`${keyHash}.json`]);
     expect(raw).not.toContain("private task name");
     expect(raw).not.toContain("note");
     expect(raw).not.toContain("TaskView");
@@ -96,6 +100,34 @@ describe("create_task durable idempotency ledger", () => {
       store.withGlobalLock(operation),
     ]);
     expect(maximumActive).toBe(1);
+  });
+
+  it("preserves the mutation.lock path, 0600 permission and timeout error semantics", async () => {
+    const first = ledger({ lockTimeoutMs: 500 });
+    const second = ledger({ lockTimeoutMs: 20, pollIntervalMs: 5 });
+    let release!: () => void;
+    let started!: () => void;
+    const startedPromise = new Promise<void>(resolve => { started = resolve; });
+    const releasePromise = new Promise<void>(resolve => { release = resolve; });
+    const holder = first.withGlobalLock(async () => {
+      const lockPath = join(directory, "mutation.lock");
+      expect((await stat(lockPath)).mode & 0o777).toBe(0o600);
+      started();
+      await releasePromise;
+    });
+    await startedPromise;
+    await expect(second.withGlobalLock(async () => undefined)).rejects.toMatchObject<
+      CreateTaskOperationError
+    >({
+      detail: {
+        code: "duplicate_request",
+        reason: "in_progress",
+        mayHaveWritten: false,
+        retrySafe: false,
+      },
+    });
+    release();
+    await holder;
   });
 
   it("rejects invalid state transitions", async () => {

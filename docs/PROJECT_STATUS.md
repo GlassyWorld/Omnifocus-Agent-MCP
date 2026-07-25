@@ -1,6 +1,6 @@
 # 项目当前状态
 
-> 状态日期：2026-07-15
+> 状态日期：2026-07-25
 > 本文件用途：记录当前仓库事实与能力边界，作为 Codex 和维护者的当前状态导航页。
 > 本文件不替代代码、测试、ADR、设计文档或验收记录。
 
@@ -141,6 +141,11 @@ Domain read 能力：
 - Phase T1 Tag discovery
 - Phase T2 Tag assignment
 - Phase 4 Parent Task placement production enablement
+- `create_task` Tree V5 Phase 0 风险验证与 Phase 1 纯 Domain、Tree Ledger version 2、
+  shared lock/key claim guard，以及 Phase 2 整树单锁 TreeService、专用 batchParent
+  provenance、single-node primitive contract、strict observation/verifier、crash/abort/replay
+  internals；全部保持 registration-unreachable，测试只使用 deterministic fake，未发布
+  Tree public contract，未连接或写入真实 OmniFocus
 
 当前进行中：
 
@@ -167,6 +172,8 @@ Domain read 能力：
 - repeat / notifications
 - 自动 Tag 创建或 Tag CRUD
 - AI 根据分析结果自动写回 OmniFocus
+- `create_task` Tree V5 Phase 3 public Schema/默认关闭 gate、Phase 4 客户端禁写验收、真实
+  mutation、部署和 Canary
 
 ## 修改代码前必须阅读
 

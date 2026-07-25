@@ -173,6 +173,43 @@ describe("create_task handler", () => {
     expect(service.execute).toHaveBeenCalledWith(inboxInput, key);
   });
 
+  it("audits namespace collision with only the stable privacy-safe invariant result code", async () => {
+    const privateInput = {
+      ...inboxInput,
+      name: "Private collision payload",
+      idempotencyKey: "223e4567-e89b-42d3-a456-426614174999",
+    };
+    const service: CreateTaskHandlerService = {
+      execute: vi.fn().mockRejectedValue(new CreateTaskOperationError({
+        code: "ledger_invariant_failed",
+        message: "The create_task idempotency key exists in both V4 and V5 Ledger namespaces.",
+        reason: "namespace_collision",
+        mayHaveWritten: true,
+        retrySafe: false,
+      })),
+    };
+    const records: CreateTaskCanaryAuditRecord[] = [];
+    const result = await handler(
+      privateInput,
+      extra("private-request-id"),
+      service,
+      enabledEnv,
+      record => records.push(record),
+    );
+    expect(JSON.parse(result.content[0].text).error).toEqual({
+      code: "ledger_invariant_failed",
+      message: "The create_task idempotency key exists in both V4 and V5 Ledger namespaces.",
+      reason: "namespace_collision",
+      mayHaveWritten: true,
+      retrySafe: false,
+    });
+    expect(records).toHaveLength(1);
+    expect(records[0].resultCode).toBe("ledger_invariant_failed.namespace_collision");
+    expect(JSON.stringify(records)).not.toContain("Private collision payload");
+    expect(JSON.stringify(records)).not.toContain(privateInput.idempotencyKey);
+    expect(JSON.stringify(records)).not.toContain("private-request-id");
+  });
+
   it("rejects duplicate tagged intent before gates or service", async () => {
     const service = { execute: vi.fn() };
     const result = await handler(

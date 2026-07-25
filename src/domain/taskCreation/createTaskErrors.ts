@@ -5,6 +5,7 @@ export type CreateTaskErrorCode =
   | "test_environment_mismatch"
   | "duplicate_request"
   | "idempotency_conflict"
+  | "ledger_invariant_failed"
   | "write_failed"
   | "project_not_found"
   | "project_not_active"
