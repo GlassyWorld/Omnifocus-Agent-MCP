@@ -6,6 +6,7 @@
 
 - [PROJECT_STATUS.md](./PROJECT_STATUS.md)：当前已完成、待设计和明确不在范围的能力。
 - [SOURCE_MAP.md](./SOURCE_MAP.md)：关键结论到代码、测试、ADR 和历史来源的映射。
+- [Tree V5 实验归档](./history/TREE_V5_EXPERIMENT_ARCHIVE.md)：已暂停的 Tree/P2/P3 研究、archive refs 与重新开启门槛。
 - [DEVELOPMENT.md](./DEVELOPMENT.md)：Domain Tool 分层、Raw Contract、测试验收和发布纪律。
 - [reorganization/](./reorganization/)：本次文件盘点、主题矩阵、冲突清单和实际整理方案。
 
@@ -18,9 +19,9 @@
 - [ADR-003：Task/Action Boundary](./architecture/decisions/ADR-003-task-action-boundary.md)
 - [ADR-004：Lean Snapshot Scope](./architecture/decisions/ADR-004-lean-snapshot-scope.md)
 - [ADR-005：AI/Mutation Boundary](./architecture/decisions/ADR-005-ai-boundary.md)
-- [ADR-006：Controlled create_task V1](./architecture/decisions/ADR-006-controlled-create-task-v1.md)
+- [ADR-006：Controlled create_task V1（含 V4 current-state summary）](./architecture/decisions/ADR-006-controlled-create-task-v1.md)
 
-## 四个 Domain Tool
+## 当前生产 Tool surface
 
 | Tool | 当前契约/概览 | 工程历史 |
 |---|---|---|
@@ -28,6 +29,8 @@
 | `get_project` | [项目 README](../README.md#get_project) | [GET_PROJECT_ENGINEERING_LOG](../engineer_log/GET_PROJECT_ENGINEERING_LOG.md) |
 | `get_completed_since` | [项目 README](../README.md#get_completed_since) | [GET_COMPLETED_SINCE_ENGINEERING_LOG](../engineer_log/GET_COMPLETED_SINCE_ENGINEERING_LOG.md) |
 | `get_lean_snapshot` | [项目 README](../README.md#get_lean_snapshot) | [engineer_log 阅读顺序](../engineer_log/README.md) |
+| `search_tags` | [项目 README](../README.md#search_tags) | [Tag discovery acceptance](./design/create-task/PHASE_T1_TAG_DISCOVERY_ACCEPTANCE.md) |
+| `create_task` | [项目 README](../README.md#current-production-surface) | [ADR-006 current-state summary](./architecture/decisions/ADR-006-controlled-create-task-v1.md) |
 
 共享 Planned/Due/Defer、direct ownership 和截断语义以 [ADR-002](./architecture/decisions/ADR-002-direct-owner-semantics.md)、[ADR-004](./architecture/decisions/ADR-004-lean-snapshot-scope.md) 和 [日期语义演进](./history/evolution-summaries/date-semantics-evolution.md) 为入口。
 
@@ -35,7 +38,7 @@
 
 - 当前 Profile：`personal-production` 与 `upstream-full`，见 [PROJECT_STATUS](./PROJECT_STATUS.md#当前节点)。
 - [`personal-production` 状态页](./design/personal-production/README.md)：当前精选生产能力与后续扩展边界。
-- [`create_task` V3 状态页](./design/create-task/README.md)：Phase 1/2B 与 T2-A/B/C/D/E 已通过，Inbox/Project/既有 Active Tag 创建路径已正式启用。
+- [`create_task` V4 状态页](./design/create-task/README.md)：当前 V4 的 Inbox/Project/Parent/既有 Active Tag 边界；详细 acceptance 是历史证据，不替代代码/测试。
 - [设计区说明](./design/README.md)：进入设计阶段前必须保持的事实/授权边界。
 
 ## Query、App 与运维
@@ -58,4 +61,4 @@
 
 ## 当前下一步
 
-`personal-production` 当前精确为五个 Domain read Tool、`create_task` V3 和零 Resources。明确授权的单个 Task 可进入 Inbox 或 exact Active Project，并可选添加 1–5 个 freshly-validated 既有 Active Tag canonical IDs；不得从 Profile 名称推断 parent、Tag CRUD 或其他 mutation。
+`personal-production` 当前精确为五个 Domain read Tools、`create_task` V4、零 Resources 和零 Prompts。明确授权的单个 Task 可进入 Inbox、exact Active Project 或 fresh exact eligible ordinary Action Group，并可选添加 1–5 个 freshly-validated 既有 Active Tag canonical IDs；不得从 Profile 名称推断 Tag CRUD、其他 mutation 或 Tree 能力。

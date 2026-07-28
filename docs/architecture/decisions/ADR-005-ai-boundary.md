@@ -4,6 +4,8 @@
 
 已接受
 
+> Current-state amendment（2026-07-28）：当前 `personal-production` 由 server-side profile registration 强制为五个 read Tools（`get_task`、`get_project`、`get_completed_since`、`get_lean_snapshot`、`search_tags`）和唯一 `create_task`，Resources/Prompts absent。`create_task` 是已接受的 request-scoped assisted mutation：只在用户明确请求时发生，仍受 strict schema、canonical identity、feature gates、Ledger、lock、readback 与保守错误语义约束。analysis-triggered automatic mutation 仍被禁止。下文“四 Tool”及“安全部分依赖 client configuration”的表述是 historical baseline，已被此 current-state statement supersede；`upstream-full` 仍须显式选择。
+
 ## 背景
 
 个人化项目用于帮助 GPT-compatible client 理解和分析个人执行系统。Domain Layer 通过稳定的 identity、provenance 和 ownership semantics 暴露事实，使 AI 能够基于一致输入进行推理。
@@ -52,16 +54,16 @@ OmniFocus facts
     -> 用户决策与执行
 ```
 
-默认个人化 MCP surface 由以下 Domain read tools 构成：
+历史 baseline 的个人化 MCP surface 由以下四个 Domain read tools 构成：
 
 - `get_task`
 - `get_project`
 - `get_completed_since`
 - `get_lean_snapshot`
 
-由于仓库为 upstream compatibility 保留 mutation tools，默认部署使用 Server-side
-`personal-production` Profile 强制当前四工具边界；Agent instructions 和客户端 allowlist
-只能提供行为指导或附加收窄，不能替代 Server registration。
+当前 production surface 还包括只读 `search_tags` 与受控 `create_task`，如本 ADR 的
+current-state amendment 所述。Server-side `personal-production` registration 是能力边界；Agent
+instructions 与客户端 allowlist 只能提供行为指导或附加收窄，不能替代它。
 
 ## 备选方案
 
@@ -79,7 +81,7 @@ OmniFocus facts
 
 ### 在 `v1.0-personalized` 中移除所有 upstream mutation code
 
-当前版本未选择。个人化 safety boundary 通过默认使用方式和 exposed capability 定义，同时保留 upstream compatibility。这意味着 read-only behavior 目前不是 Server-wide technical guarantee。
+当前版本未选择。个人化 safety boundary 由 profile registration 和 exposed capability 定义，同时保留 upstream compatibility。`upstream-full` 不是默认生产 Profile；显式选择它时才会出现其更宽的 capability surface。
 
 ### 让 AI 在 Domain Layer 内生成 recommendation
 
@@ -99,7 +101,7 @@ OmniFocus facts
 
 - 用户需要手动确认或执行修改。
 - End-to-end Review workflow 可能需要额外的显式确认步骤。
-- Server 保留 upstream mutation tools，因此 safety 部分依赖 client configuration。
+- Server 保留 upstream mutation tools，但 `personal-production` 的 server-side registration 不暴露它们；部署仍须选择正确 Profile。
 - 系统不提供 autonomous task-management behavior。
 - 文档和 Agent instructions 必须准确区分 default read-only use 与 code-level write removal。
 

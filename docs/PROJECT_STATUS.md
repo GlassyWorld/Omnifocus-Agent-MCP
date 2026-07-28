@@ -1,6 +1,6 @@
 # 项目当前状态
 
-> 状态日期：2026-07-15
+> 状态日期：2026-07-28
 > 本文件用途：记录当前仓库事实与能力边界，作为 Codex 和维护者的当前状态导航页。
 > 本文件不替代代码、测试、ADR、设计文档或验收记录。
 
@@ -16,6 +16,26 @@
 6. 历史草案、工程日志和过往讨论
 
 不要直接把旧 Phase 文档中的限制理解为当前能力。旧文档可能描述的是当时的阶段边界，而不是当前生产状态。
+
+## 生产线、实验线与暂停工作
+
+### Production line
+
+- 当前收敛生产线以 `origin/main`：`0f6ec3e` 为基线；其后仅允许已核验的 dependency identity repair 与本次文档/归档治理提交。
+- 该基线的 `personal-production` 是五个 read Tools 加唯一 `create_task`、零 Resources、零 Prompts 的 V4 契约。
+- 本文件描述代码/测试事实；Tunnel、LaunchAgent、loaded flags 和真实 OmniFocus 状态必须单独实时验证。
+
+### Experimental line
+
+- Tree V5 Phase 3、Project-R、Project P2-PREP、dependency-R、Project P2-RUNTIME-R2 与 Project P3-PREP 均保留在 local `archive/*` refs。
+- 它们不是 `origin/main`，不是生产部署授权，也不改变本文件所述 V4 surface。
+- 入口、checkpoint 和重新开启条件见 [`TREE_V5_EXPERIMENT_ARCHIVE.md`](./history/TREE_V5_EXPERIMENT_ARCHIVE.md)。
+
+### Paused work
+
+在新的用户价值决策前，不实施：P3 six-Tool generation receipts、receipt hash chain、HMAC Tool-input fingerprints、Tunnel-generation forensic binding、P5-specific runtime、Phase 6-P 或 generic arbitrary-topology Canary engine。
+
+重新开启必须先说明具体日常需求、使用频率、V4 单任务创建为何不足、维护成本、生产安全边界与最小实现范围。
 
 ## 当前 Profile 选择
 

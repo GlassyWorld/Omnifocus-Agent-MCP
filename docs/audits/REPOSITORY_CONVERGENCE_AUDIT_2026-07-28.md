@@ -182,3 +182,27 @@ Tree 2–5 节点可减少一次明确授权下的重复调用，但现有证据
 允许：创建不覆盖的 local archive branches/tags；写入本报告和生产/归档导航文档；在旧 local `main` 被 archive ref 保护后，本地移动 `main` 到已验证 cleanup commit。
 
 禁止：修改 V4 runtime、schema、Ledger、lock、JXA primitive 或 Tool surface；修改实验历史；删除 commit、dirty worktree、未跟踪指南或 repo 外证据；push/force-push；继续 P3/P5 或任何运行时操作。
+
+## 附录：Post-audit blocker resolution（2026-07-29）
+
+本审计 checkpoint 的原始分类为 `REPOSITORY_CONVERGENCE_BLOCKED`。唯一阻塞是
+`origin/main` 的 dependency identity mismatch：`npm ls --json --all` 报告
+`@types/node@20.17.28` 不满足 Vite 8 的 optional peer range。
+
+解决来源是本地已验证 checkpoint
+`7493e5235ee805ad69543057962819439458e560`（`chore(deps): align node types with vite 8 peer range`）。
+该提交精确只改动 `package.json` 与 `package-lock.json`：将已安装的
+`@types/node` 从 `20.17.28` 对齐到 `20.19.0`，并将传递的 `undici-types` 从
+`6.19.8` 对齐到 `6.21.0`；未改变 Vite、Vitest、TypeScript、MCP SDK、Zod、scripts 或
+runtime source。
+
+在收敛分支 cherry-pick 后，以 Node `v26.3.0`、npm `11.16.0` 完成干净 `npm ci`
+（142 packages），`npm ls --json --all` 以 0 退出且无 `problems`。`package-lock.json`
+的 SHA-256 为
+`b8a698f4ab5203fd35852f24710c532d5279c8dbf2ad896c96dcd02142dc6a4b`。
+使用 Dependency-R 已有的 `omnifocus-npm-dependency-tree:v1` 规范化算法，得到
+`problemsCount: 0`、`installedPackageCount: 142` 与 normalized SHA-256
+`706780604ca73b392dc581b486650ea784111f3fcb741504d04631508558c049`。
+
+本附录不修改原始阻塞记录。依赖修复范围仅为上述两个 package 文件，runtime source changes 为
+`none`；后续 cleanup classification 仅在文档、ref、worktree 治理和完整验证完成后决定。

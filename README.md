@@ -4,6 +4,21 @@
 
 > Release status: `v1.0-personalized` — current frozen personalized architecture
 
+## Current production surface
+
+当前生产代码基线是 `origin/main` 的 V4 契约：`personal-production` 注册五个
+read Tools（`get_task`、`get_project`、`get_completed_since`、`get_lean_snapshot`、
+`search_tags`）和一个受控 mutation（`create_task`），不注册 Resources 或 Prompts。
+
+`create_task` 是仅在用户明确请求时调用的 request-scoped assisted mutation；它不是由
+AI 分析、建议、计划或推断出的未来意图触发的自动写入。它支持 Inbox、exact Active
+Project、fresh exact eligible ordinary Action Group，以及可选的既有 Active Tag canonical
+IDs。严格 schema、canonical identity、无 fuzzy/fallback、feature gates、Ledger、lock、
+exact readback 与保守错误语义都是 V4 的生产不变量。
+
+Tree V5、Project P2/P3 和 P5 Canary 不属于当前生产能力。它们的本地实验历史与重新开启
+条件见 [`docs/history/TREE_V5_EXPERIMENT_ARCHIVE.md`](./docs/history/TREE_V5_EXPERIMENT_ARCHIVE.md)。
+
 ## 1. Overview
 
 本项目最初提供 OmniFocus 数据访问、通用查询和对象操作能力。个人化版本在该基础上增加了明确的 Domain Semantic Layer，使 AI 不必直接解释 OmniFocus Raw Object、继承日期或 Project root 的底层表示。
@@ -37,7 +52,7 @@ AI Analysis
 | Upstream 基础版本 | `v1.9.2` |
 | MCP transport | stdio |
 | 运行平台 | macOS + OmniFocus |
-| 个性化核心接口 | `get_task`、`get_project`、`get_completed_since`、`get_lean_snapshot` |
+| 个性化 read models 基线 | `get_task`、`get_project`、`get_completed_since`、`get_lean_snapshot` |
 
 `v1.0-personalized` 是个性化语义层的 release label；npm/package 基础版本仍保留 upstream `1.9.2`。
 
@@ -91,14 +106,16 @@ AI Analysis
 - inherited Due facts 被保留，但不会生成重复 `dueSoon` 或 `overdue` Attention。
 - Project-level Due owner 进入独立的 `projects.deadline` section。
 
-#### MCP read tools
+#### MCP read tools（个性化基线）
 
 - `get_task`
 - `get_project`
 - `get_completed_since`
 - `get_lean_snapshot`
 
-这四个 Tool 返回稳定 Domain JSON，而不是把通用查询结果直接暴露给 AI。
+这四个 Tool 返回稳定 Domain JSON，而不是把通用查询结果直接暴露给 AI。当前生产还在
+此基线上增加了只读 `search_tags`；完整 current surface 以本文开头和
+`src/serverRegistration.test.ts` 为准。
 
 ### Frozen Design Principles
 
@@ -414,7 +431,7 @@ overdue -> dueSoon -> planned -> flagged
 
 ## 6. Current MCP Tools
 
-本节描述 `v1.0-personalized` 冻结的 Domain read tools。它们不是简单数据查询，而是面向 AI 分析的领域投影。
+本节描述当前生产的五个 read tools。它们不是简单数据查询，而是面向 AI 分析的领域投影。
 
 ### `get_task`
 
@@ -505,7 +522,7 @@ Domain Tool 不判断优先级、风险、健康度或“下一步应该做什�
 
 ### OmniFocus write automation
 
-自动写入不是个性化架构的一部分。当前个性化 workflow 不会根据 Snapshot 或 AI 分析自动创建、编辑、完成或删除 OmniFocus 对象；`create_task` V3 仅响应用户新的、明确的单个 Inbox 或 exact Active Project Task 创建请求，并可选接受 1–5 个 freshly-discovered、明确确认、ancestor-active 的既有 Tag canonical IDs。Tag 子路径由独立 feature flag 默认关闭，绝不按名称解析或自动创建 Tag。
+自动写入不是个性化架构的一部分。当前个性化 workflow 不会根据 Snapshot 或 AI 分析自动创建、编辑、完成或删除 OmniFocus 对象；`create_task` V4 仅响应用户新的、明确的单个 Task 创建请求，并支持 Inbox、exact Active Project 或 fresh exact eligible ordinary Action Group destination，以及 1–5 个明确确认、ancestor-active 的既有 Tag canonical IDs。它绝不按名称解析、自动创建 Tag 或在目标不明确时 fallback。
 
 Upstream mutation tools 仍存在于仓库中，但不属于个性化默认操作路径。
 
@@ -580,11 +597,7 @@ OMNIFOCUS_MCP_PROFILE=personal-production
 该 Profile 当前在 Server capability registration 层只公开 `get_lean_snapshot`、
 `get_project`、`get_task`、`get_completed_since`、`search_tags` 和 `create_task`，不注册 generic read tools、
 其他 mutation tools 或 MCP Resources。因此当前能力边界不依赖客户端 Tool allowlist。
-`create_task` V3 只允许显式创建单个 Inbox 或 exact Active Project Task，可选添加 1–5 个既有
-Active Tag canonical IDs；不能从 Profile 名称或该 Tool 推断、自动获得任何其他写入能力。
-V3 build、ChatGPT App Refresh、禁写客户端门禁、两条真实 Canary 与 T2-E 正式启用均已通过。
-当前 loaded flags 为 global=`true`、Project=`true`、Tag=`true`；tagged creation 仍必须使用 fresh
-`search_tags` canonical IDs，并通过写前 Active ancestor、去重和互斥验证。
+`create_task` V4 只允许上述 request-scoped creation；不能从 Profile 名称或该 Tool 推断、自动获得任何其他写入能力。当前代码的 global、Project、Parent、Tag gates 均为 fail-closed；任何实际 loaded flag 或 Tunnel 状态属于运行时事实，必须单独实时检查，不能由本文断言。Tag creation 仍必须使用 fresh `search_tags` canonical IDs，并通过写前 Active ancestor、去重和互斥验证。
 
 T2-D tagged Inbox 与 tagged Project Canary 均已通过一次性隔离进程完成单次创建、服务器侧
 exact ID-set/placement 验证、用户人工确认/删除与 ID/name 双 `not_found`；Project 计数恢复到

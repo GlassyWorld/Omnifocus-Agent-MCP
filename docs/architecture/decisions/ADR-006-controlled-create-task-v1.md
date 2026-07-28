@@ -5,6 +5,8 @@
 > 范围：受控创建一个 Inbox Task<br>
 > 基线 commit：`f79ae21da7f90fa39e45022c360b1a487d0f76bd`（2026-07-13 审查）
 
+> Current-state summary（2026-07-28）：本 ADR 的 V1 Inbox-only 主体及早期 Phase 文字是历史设计与验收上下文。当前生产代码基线为 V4：`personal-production` 有五个 read Tools、唯一 `create_task`、零 Resources/Prompts；`create_task` 支持 Inbox、exact Active Project、fresh exact eligible ordinary Action Group，以及可选 1–5 个既有 Active Tag canonical IDs。Tree 不在 `origin/main` production contract。V4 继续保留 strict schema、canonical identity、no fuzzy/no fallback、global/Project/Parent/Tag gates、Ledger/tombstone、shared mutation lock、exact readback 和 `mayHaveWritten`/`retrySafe`。本摘要与 `src/serverRegistration.test.ts`、`src/tools/definitions/createTask.ts` 优先于下文的历史阶段数字或旧 surface 表述。
+
 > Phase 2 amendment（2026-07-14，已接受）：隔离 Project Canary 证明 OmniFocus
 > 读侧以 Project root Task ID 同时作为 canonical Project ID 和 Project 顶层 action
 > 的 `hierarchy.parentId`。因此 Phase 2B 顶层 Project placement 验证要求
@@ -41,6 +43,8 @@
 > `search_tags` snapshot 当作 mutation authorization。公开 `get_task`
 > 和共享 Task Domain 不因 T2 增加 canonical Tag IDs；Tag ID readback
 > 使用 mutation-only internal boundary。
+
+> Phase 4 enablement amendment（2026-07-15，已接受；2026-07-28 current-state clarification）：ordinary parent Task placement 已在 V4 中正式启用，范围仍仅为 freshly-read exact eligible ordinary Action Group。Leaf Action、Project Root、name/path/fuzzy resolution、fallback、existing-task reparent/edit 和 generic CRUD 仍不在范围。Tree V5/P2/P3 不是此 production contract；其 local research refs 已归档，不能由本 ADR 推断部署授权。
 
 ## 1. 决策摘要
 
