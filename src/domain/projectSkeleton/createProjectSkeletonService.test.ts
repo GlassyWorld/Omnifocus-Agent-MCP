@@ -19,35 +19,68 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true })));
 });
 
-const input = {
+const groups = [
+  { name: "Plan", starterAction: { name: "Start" } },
+  { name: "Build", starterAction: { name: "Open editor" } },
+];
+
+const oneGroupInput = {
   name: "Project",
   destination: { kind: "folder" as const, folderId: "folder-1" },
   projectType: "parallel" as const,
-  groups: [{ name: "Plan", starterAction: { name: "Start" } }],
+  groups: [groups[0]!],
   idempotencyKey: "11111111-1111-4111-8111-111111111111",
+};
+
+const twoGroupInput = { ...oneGroupInput, groups };
+
+type GroupModel = {
+  name: string;
+  starterName: string;
+  exists: boolean;
+  starterExists: boolean;
+  extraAction: boolean;
+  sequential: boolean;
 };
 
 type Model = {
   projectName: string;
   projectType: "parallel" | "sequential";
-  groupName: string;
-  starterName: string;
   projectExists: boolean;
-  groupExists: boolean;
-  starterExists: boolean;
-  extraAction: boolean;
+  groups: GroupModel[];
+  extraSibling: boolean;
+  reverseGroupOrder: boolean;
 };
 
-async function harness(options: { starterFailsOnce?: boolean; starterThrows?: boolean } = {}) {
+type HarnessOptions = {
+  groupFailsOnceAt?: number;
+  groupThrowsAt?: number;
+  starterFailsOnceAt?: number;
+  starterThrowsAt?: number;
+};
+
+async function harness(options: HarnessOptions = {}) {
   const root = await mkdtemp(join(tmpdir(), "skeleton-service-test-"));
   roots.push(root);
   const ledger = new ProjectSkeletonLedger({ stateDirectory: root });
   const events: string[] = [];
   let insideLock = false;
-  let starterAttempts = 0;
+  const groupAttempts = [0, 0];
+  const starterAttempts = [0, 0];
   const model: Model = {
-    projectName: "Project", projectType: "parallel", groupName: "Plan", starterName: "Start",
-    projectExists: false, groupExists: false, starterExists: false, extraAction: false,
+    projectName: "Project",
+    projectType: "parallel",
+    projectExists: false,
+    groups: groups.map(group => ({
+      name: group.name,
+      starterName: group.starterAction.name,
+      exists: false,
+      starterExists: false,
+      extraAction: false,
+      sequential: false,
+    })),
+    extraSibling: false,
+    reverseGroupOrder: false,
   };
 
   const createProject = vi.fn(async (request: { projectType: "parallel" | "sequential" }) => {
@@ -59,16 +92,24 @@ async function harness(options: { starterFailsOnce?: boolean; starterThrows?: bo
       project: { id: "project-1", name: "Project", folderId: "folder-1", projectType: model.projectType, status: "active" as const },
     };
   });
-  const createGroup = vi.fn(async () => {
-    events.push("create_group_candidate");
-    model.groupExists = true;
-    return { success: true as const, taskId: "group-1", projectId: "project-1" };
+  const createGroup = vi.fn(async (payload: { name: string }) => {
+    const index = groups.findIndex(group => group.name === payload.name);
+    if (index < 0) throw new Error("unknown_group");
+    events.push(`create_group_${index}`);
+    groupAttempts[index]! += 1;
+    if (options.groupThrowsAt === index) throw new Error("executor_failure");
+    if (options.groupFailsOnceAt === index && groupAttempts[index] === 1) {
+      return { success: false as const, phase: "prewrite" as const, errorCategory: "executor_failure" as const };
+    }
+    model.groups[index]!.exists = true;
+    return { success: true as const, taskId: `group-${index + 1}`, projectId: "project-1" };
   });
-  const createStarter = vi.fn(async () => {
-    events.push("create_starter");
-    starterAttempts += 1;
-    if (options.starterThrows) throw new Error("executor_failure");
-    if (options.starterFailsOnce && starterAttempts === 1) {
+  const createStarter = vi.fn(async (request: { candidateTaskId: string }) => {
+    const index = Number(request.candidateTaskId.slice("group-".length)) - 1;
+    events.push(`create_starter_${index}`);
+    starterAttempts[index]! += 1;
+    if (options.starterThrowsAt === index) throw new Error("executor_failure");
+    if (options.starterFailsOnceAt === index && starterAttempts[index] === 1) {
       return {
         success: false as const,
         phase: "prewrite" as const,
@@ -76,8 +117,8 @@ async function harness(options: { starterFailsOnce?: boolean; starterThrows?: bo
         reason: "transient_fake_failure",
       };
     }
-    model.starterExists = true;
-    return { success: true as const, taskId: "starter-1", candidateTaskId: "group-1", projectId: "project-1" };
+    model.groups[index]!.starterExists = true;
+    return { success: true as const, taskId: `starter-${index + 1}`, candidateTaskId: request.candidateTaskId, projectId: "project-1" };
   });
 
   const dependencies: ProjectSkeletonServiceDependencies = {
@@ -108,141 +149,208 @@ async function harness(options: { starterFailsOnce?: boolean; starterThrows?: bo
     createStarterUnderCandidate: createStarter,
     readTask: vi.fn(async taskId => taskRead(model, taskId)),
   };
-  return { service: new ProjectSkeletonService(dependencies), ledger, model, events, dependencies, createProject, createGroup, createStarter };
+  return {
+    service: new ProjectSkeletonService(dependencies), ledger, model, events, dependencies,
+    createProject, createGroup, createStarter, groupAttempts, starterAttempts,
+  };
 }
 
-describe("S2 one-Group ProjectSkeletonService fake E2E", () => {
-  it("creates and verifies Project -> candidate -> starter -> parallel Group in order", async () => {
+describe("S3 one-or-two-Group ProjectSkeletonService fake E2E", () => {
+  it("preserves the S2 one-Group success path", async () => {
     const h = await harness();
-    const result = await h.service.execute(input);
+    const result = await h.service.execute(oneGroupInput);
+    expect(result).toMatchObject({
+      success: true,
+      operation: { replayed: false },
+      project: { id: "project-1", verified: true },
+      groups: [{ index: 0, id: "group-1", verified: true, starterAction: { id: "starter-1", verified: true } }],
+    });
+    expect(h.events).toEqual([
+      "lock_acquired", "folder_facts", "project_conflict", "create_project",
+      "create_group_0", "create_starter_0", "lock_released",
+    ]);
+  });
+
+  it("creates two fixed Groups serially in request order and verifies independent slots", async () => {
+    const h = await harness();
+    const result = await h.service.execute(twoGroupInput);
     expect(result).toEqual({
       success: true,
-      operation: { idempotencyKey: input.idempotencyKey, replayed: false },
+      operation: { idempotencyKey: twoGroupInput.idempotencyKey, replayed: false },
       project: { id: "project-1", name: "Project", folderId: "folder-1", projectType: "parallel", verified: true },
-      groups: [{ index: 0, id: "group-1", name: "Plan", verified: true,
-        starterAction: { id: "starter-1", name: "Start", verified: true } }],
+      groups: [
+        { index: 0, id: "group-1", name: "Plan", verified: true, starterAction: { id: "starter-1", name: "Start", verified: true } },
+        { index: 1, id: "group-2", name: "Build", verified: true, starterAction: { id: "starter-2", name: "Open editor", verified: true } },
+      ],
       partial: false,
     });
     expect(h.events).toEqual([
       "lock_acquired", "folder_facts", "project_conflict", "create_project",
-      "create_group_candidate", "create_starter", "lock_released",
+      "create_group_0", "create_starter_0", "create_group_1", "create_starter_1", "lock_released",
     ]);
-    const record = await h.ledger.read(hashProjectSkeletonIdempotencyKey(input.idempotencyKey));
+    expect(h.createProject).toHaveBeenCalledTimes(1);
+    expect(h.createGroup).toHaveBeenCalledTimes(2);
+    expect(h.createStarter).toHaveBeenCalledTimes(2);
+    const record = await h.ledger.read(hashProjectSkeletonIdempotencyKey(twoGroupInput.idempotencyKey));
     expect(record).toMatchObject({
       state: "verified",
-      project: { state: "verified", projectId: "project-1" },
-      groups: [{ state: "verified_as_group", candidateVerified: true, candidateTaskId: "group-1",
-        starter: { state: "verified", taskId: "starter-1" } }],
+      groups: [
+        { index: 0, state: "verified_as_group", candidateTaskId: "group-1", starter: { state: "verified", taskId: "starter-1" } },
+        { index: 1, state: "verified_as_group", candidateTaskId: "group-2", starter: { state: "verified", taskId: "starter-2" } },
+      ],
     });
   });
 
-  it("verified replay uses canonical IDs and ancestry while allowing later Actions and renames", async () => {
+  it("supports a sequential Project while both Action Groups remain parallel", async () => {
     const h = await harness();
-    expect((await h.service.execute(input)).success).toBe(true);
+    const result = await h.service.execute({ ...twoGroupInput, projectType: "sequential" });
+    expect(result).toMatchObject({ success: true, project: { projectType: "sequential" }, groups: [{ verified: true }, { verified: true }] });
+    for (const id of ["group-1", "group-2"]) {
+      const readback = await h.dependencies.readTask(id);
+      expect(readback.success && readback.value.task.hierarchy.sequential).toBe(false);
+    }
+  });
+
+  it("rejects 3-5 Groups without writes while strict schema still rejects 0 and 6", async () => {
+    const h = await harness();
+    for (const count of [3, 4, 5]) {
+      const result = await h.service.execute({
+        ...twoGroupInput,
+        groups: Array.from({ length: count }, (_, index) => ({ name: `Group ${index}`, starterAction: { name: `Start ${index}` } })),
+        idempotencyKey: `11111111-1111-4111-8111-11111111111${count}`,
+      });
+      expect(result).toMatchObject({ success: false, code: "s3_scope_supports_at_most_two_groups", mayHaveWritten: false, retrySafe: true });
+    }
+    expect(await h.service.execute({ ...twoGroupInput, groups: [] })).toMatchObject({ success: false, code: "invalid_arguments" });
+    expect(await h.service.execute({
+      ...twoGroupInput,
+      groups: Array.from({ length: 6 }, (_, index) => ({ name: `Group ${index}`, starterAction: { name: `Start ${index}` } })),
+    })).toMatchObject({ success: false, code: "invalid_arguments" });
+    expect(h.events).toEqual([]);
+  });
+
+  it("retains verified Group 0 when Group 1 candidate fails, then resumes without rebuilding", async () => {
+    const h = await harness({ groupFailsOnceAt: 1 });
+    const partial = await h.service.execute(twoGroupInput);
+    expect(partial).toMatchObject({
+      success: false, code: "partial_success", mayHaveWritten: true, retrySafe: false,
+      progress: { project: { id: "project-1" }, groups: [{ index: 0, id: "group-1", starterAction: { id: "starter-1" } }] },
+    });
+    const recovered = await h.service.execute(twoGroupInput);
+    expect(recovered).toMatchObject({ success: true, operation: { replayed: false } });
+    expect(h.createProject).toHaveBeenCalledTimes(1);
+    expect(h.groupAttempts).toEqual([1, 2]);
+    expect(h.starterAttempts).toEqual([1, 1]);
+  });
+
+  it("marks an uncertain Group 1 candidate and never blindly redispatches it", async () => {
+    const h = await harness({ groupThrowsAt: 1 });
+    const first = await h.service.execute(twoGroupInput);
+    expect(first).toMatchObject({
+      success: false, code: "outcome_uncertain", mayHaveWritten: true, retrySafe: false,
+      progress: { groups: [{ index: 0, id: "group-1" }] },
+    });
+    expect(await h.service.execute(twoGroupInput)).toMatchObject({ success: false, code: "outcome_uncertain" });
+    expect(h.groupAttempts).toEqual([1, 1]);
+    expect(h.starterAttempts).toEqual([1, 0]);
+  });
+
+  it("retains Group 1 candidate after starter prewrite failure and resumes only that starter", async () => {
+    const h = await harness({ starterFailsOnceAt: 1 });
+    const partial = await h.service.execute(twoGroupInput);
+    expect(partial).toMatchObject({ success: false, code: "partial_success", progress: { groups: [{ index: 0 }] } });
+    let record = await h.ledger.read(hashProjectSkeletonIdempotencyKey(twoGroupInput.idempotencyKey));
+    expect(record?.groups[1]).toMatchObject({
+      state: "candidate_written", candidateVerified: true, candidateTaskId: "group-2",
+      starter: { state: "failed", dispatchStarted: false },
+    });
+    expect((await h.service.execute(twoGroupInput)).success).toBe(true);
+    expect(h.groupAttempts).toEqual([1, 1]);
+    expect(h.starterAttempts).toEqual([1, 2]);
+    record = await h.ledger.read(hashProjectSkeletonIdempotencyKey(twoGroupInput.idempotencyKey));
+    expect(record?.groups[1]?.state).toBe("verified_as_group");
+  });
+
+  it("marks an uncertain Group 1 starter and never blindly redispatches it", async () => {
+    const h = await harness({ starterThrowsAt: 1 });
+    expect(await h.service.execute(twoGroupInput)).toMatchObject({
+      success: false, code: "outcome_uncertain", progress: { groups: [{ index: 0 }] },
+    });
+    expect(await h.service.execute(twoGroupInput)).toMatchObject({ success: false, code: "outcome_uncertain" });
+    expect(h.groupAttempts).toEqual([1, 1]);
+    expect(h.starterAttempts).toEqual([1, 1]);
+    const record = await h.ledger.read(hashProjectSkeletonIdempotencyKey(twoGroupInput.idempotencyKey));
+    expect(record?.groups[1]).toMatchObject({ state: "candidate_written", starter: { state: "uncertain", dispatchStarted: true } });
+  });
+
+  it("keeps all verified evidence but never reports success when sibling order mismatches", async () => {
+    const h = await harness();
+    h.model.reverseGroupOrder = true;
+    const result = await h.service.execute(twoGroupInput);
+    expect(result).toMatchObject({ success: false, code: "verification_failed", mayHaveWritten: true, retrySafe: false });
+    expect(result.success || result.progress?.groups).toHaveLength(2);
+    expect(await h.service.execute(twoGroupInput)).toMatchObject({ success: false, code: "verification_failed" });
+    expect(h.groupAttempts).toEqual([1, 1]);
+    expect(h.starterAttempts).toEqual([1, 1]);
+  });
+
+  it("verified replay uses canonical IDs, permits later content and renames, and produces no writes", async () => {
+    const h = await harness();
+    expect((await h.service.execute(twoGroupInput)).success).toBe(true);
     h.model.projectName = "Renamed Project";
-    h.model.groupName = "Renamed Group";
-    h.model.starterName = "Renamed Starter";
-    h.model.extraAction = true;
-    const replay = await h.service.execute(input);
+    h.model.groups[0]!.name = "Renamed Plan";
+    h.model.groups[0]!.starterName = "Renamed Start";
+    h.model.groups[0]!.extraAction = true;
+    h.model.extraSibling = true;
+    const replay = await h.service.execute(twoGroupInput);
     expect(replay).toMatchObject({
       success: true,
       operation: { replayed: true },
       project: { id: "project-1", name: "Renamed Project" },
-      groups: [{ id: "group-1", name: "Renamed Group", starterAction: { id: "starter-1", name: "Renamed Starter" } }],
+      groups: [
+        { id: "group-1", name: "Renamed Plan", starterAction: { id: "starter-1", name: "Renamed Start" } },
+        { id: "group-2", name: "Build", starterAction: { id: "starter-2" } },
+      ],
     });
     expect(h.createProject).toHaveBeenCalledTimes(1);
-    expect(h.createGroup).toHaveBeenCalledTimes(1);
-    expect(h.createStarter).toHaveBeenCalledTimes(1);
+    expect(h.groupAttempts).toEqual([1, 1]);
+    expect(h.starterAttempts).toEqual([1, 1]);
   });
 
-  it("supports a sequential Project while the created Action Group remains parallel", async () => {
+  it("verified replay fails closed for changed order or missing canonical identities", async () => {
     const h = await harness();
-    const result = await h.service.execute({ ...input, projectType: "sequential" });
-    expect(result).toMatchObject({
-      success: true,
-      project: { projectType: "sequential" },
-      groups: [{ verified: true }],
-    });
-    const group = await h.dependencies.readTask("group-1");
-    expect(group.success && group.value.task.hierarchy.sequential).toBe(false);
+    expect((await h.service.execute(twoGroupInput)).success).toBe(true);
+    h.model.reverseGroupOrder = true;
+    expect(await h.service.execute(twoGroupInput)).toMatchObject({ success: false, code: "replay_target_unavailable" });
+    h.model.reverseGroupOrder = false;
+    h.model.groups[1]!.exists = false;
+    expect(await h.service.execute(twoGroupInput)).toMatchObject({ success: false, code: "replay_target_unavailable" });
+    expect(h.groupAttempts).toEqual([1, 1]);
   });
 
-  it("recovers a candidate_written slot after a deterministic starter prewrite failure", async () => {
-    const h = await harness({ starterFailsOnce: true });
-    const partial = await h.service.execute(input);
-    expect(partial).toMatchObject({ success: false, code: "partial_success", mayHaveWritten: true, retrySafe: false });
-    let record = await h.ledger.read(hashProjectSkeletonIdempotencyKey(input.idempotencyKey));
-    expect(record).toMatchObject({
-      state: "partial",
-      groups: [{ state: "candidate_written", candidateVerified: true,
-        starter: { state: "failed", dispatchStarted: false } }],
-    });
-
-    const recovered = await h.service.execute(input);
-    expect(recovered).toMatchObject({ success: true, operation: { replayed: false } });
-    expect(h.createProject).toHaveBeenCalledTimes(1);
-    expect(h.createGroup).toHaveBeenCalledTimes(1);
-    expect(h.createStarter).toHaveBeenCalledTimes(2);
-    record = await h.ledger.read(hashProjectSkeletonIdempotencyKey(input.idempotencyKey));
-    expect(record?.groups[0]?.state).toBe("verified_as_group");
-  });
-
-  it("records an uncertain starter dispatch and never blindly retries it", async () => {
-    const h = await harness({ starterThrows: true });
-    const first = await h.service.execute(input);
-    expect(first).toMatchObject({ success: false, code: "outcome_uncertain", mayHaveWritten: true, retrySafe: false });
-    const second = await h.service.execute(input);
-    expect(second).toMatchObject({ success: false, code: "outcome_uncertain", mayHaveWritten: true, retrySafe: false });
-    expect(h.createStarter).toHaveBeenCalledTimes(1);
-    const record = await h.ledger.read(hashProjectSkeletonIdempotencyKey(input.idempotencyKey));
-    expect(record).toMatchObject({ state: "uncertain", groups: [{ starter: { state: "uncertain", dispatchStarted: true } }] });
-  });
-
-  it("checks Ledger identity before new-operation Project conflict preflight", async () => {
+  it("checks Ledger before new-operation conflict and rejects same key with a different payload", async () => {
     const h = await harness();
-    expect((await h.service.execute(input)).success).toBe(true);
+    expect((await h.service.execute(twoGroupInput)).success).toBe(true);
     vi.mocked(h.dependencies.readProjectNameConflict).mockResolvedValue({
       success: true, conflict: true, matchingCount: 1, canonicalName: "Project",
     });
-    const replay = await h.service.execute(input);
-    expect(replay).toMatchObject({ success: true, operation: { replayed: true } });
+    expect(await h.service.execute(twoGroupInput)).toMatchObject({ success: true, operation: { replayed: true } });
+    expect(await h.service.execute({ ...twoGroupInput, name: "Different" })).toMatchObject({
+      success: false, code: "idempotency_conflict", mayHaveWritten: true, retrySafe: false,
+    });
     expect(h.dependencies.readProjectNameConflict).toHaveBeenCalledTimes(1);
   });
 
-  it("fails an exact-name new-operation conflict inside the lock before reserve or write", async () => {
+  it("does final new-operation Folder and exact-name preflight inside the shared lock", async () => {
     const h = await harness();
     vi.mocked(h.dependencies.readProjectNameConflict).mockResolvedValueOnce({
       success: true, conflict: true, matchingCount: 1, canonicalName: "Project",
     });
-    const result = await h.service.execute(input);
-    expect(result).toMatchObject({
-      success: false, code: "project_name_conflict", mayHaveWritten: false, retrySafe: true,
-    });
+    const result = await h.service.execute(twoGroupInput);
+    expect(result).toMatchObject({ success: false, code: "project_name_conflict", mayHaveWritten: false, retrySafe: true });
     expect(h.createProject).not.toHaveBeenCalled();
-    expect(await h.ledger.read(hashProjectSkeletonIdempotencyKey(input.idempotencyKey))).toBeNull();
+    expect(await h.ledger.read(hashProjectSkeletonIdempotencyKey(twoGroupInput.idempotencyKey))).toBeNull();
     expect(h.events).toEqual(["lock_acquired", "folder_facts", "lock_released"]);
-  });
-
-  it("rejects same key with different payload before any second preflight or write", async () => {
-    const h = await harness();
-    expect((await h.service.execute(input)).success).toBe(true);
-    const conflict = await h.service.execute({ ...input, name: "Different" });
-    expect(conflict).toMatchObject({ success: false, code: "idempotency_conflict", mayHaveWritten: true, retrySafe: false });
-    expect(h.createProject).toHaveBeenCalledTimes(1);
-    expect(h.dependencies.resolveFolderFacts).toHaveBeenCalledTimes(1);
-  });
-
-  it("keeps S2 execution to exactly one Group while retaining the frozen future schema", async () => {
-    const h = await harness();
-    const result = await h.service.execute({
-      ...input,
-      groups: [
-        input.groups[0],
-        { name: "Build", starterAction: { name: "Open editor" } },
-      ],
-    });
-    expect(result).toMatchObject({ success: false, code: "s2_scope_requires_one_group", mayHaveWritten: false });
-    expect(h.events).toEqual([]);
   });
 
   it("builds candidate payloads with no public metadata capability", () => {
@@ -255,10 +363,17 @@ describe("S2 one-Group ProjectSkeletonService fake E2E", () => {
 });
 
 function projectRead(model: Model): CreatedProjectVerificationReadResult {
-  const directIds = model.groupExists ? ["group-1"] : [];
-  const allIds = model.groupExists
-    ? ["group-1", ...(model.starterExists ? ["starter-1"] : []), ...(model.extraAction ? ["later-action"] : [])]
-    : [];
+  let directIds = model.groups.flatMap((group, index) => group.exists ? [`group-${index + 1}`] : []);
+  if (model.reverseGroupOrder) directIds = [...directIds].reverse();
+  if (model.extraSibling) directIds = ["later-project-action", ...directIds];
+  const allIds = [
+    ...(model.extraSibling ? ["later-project-action"] : []),
+    ...model.groups.flatMap((group, index) => group.exists ? [
+      `group-${index + 1}`,
+      ...(group.starterExists ? [`starter-${index + 1}`] : []),
+      ...(group.extraAction ? [`later-action-${index + 1}`] : []),
+    ] : []),
+  ];
   const value: ProjectView = {
     id: "project-1", name: model.projectName, note: "", kind: "standard",
     status: { raw: "Active", active: true, onHold: false, completed: false, dropped: false },
@@ -273,23 +388,44 @@ function projectRead(model: Model): CreatedProjectVerificationReadResult {
 }
 
 function taskRead(model: Model, taskId: string): CreatedTaskVerificationReadResult {
-  if (taskId === "group-1" && model.groupExists) {
-    return { success: true, value: { task: task({
-      id: "group-1", name: model.groupName,
-      kind: model.starterExists ? "action_group" : "action",
-      parentId: "project-1",
-      childIds: model.starterExists ? ["starter-1", ...(model.extraAction ? ["later-action"] : [])] : [],
-    }), tagIds: [] } };
+  const groupMatch = /^group-(\d+)$/.exec(taskId);
+  if (groupMatch !== null) {
+    const index = Number(groupMatch[1]) - 1;
+    const group = model.groups[index];
+    if (group?.exists) {
+      const childIds = [
+        ...(group.starterExists ? [`starter-${index + 1}`] : []),
+        ...(group.extraAction ? [`later-action-${index + 1}`] : []),
+      ];
+      return { success: true, value: { task: task({
+        id: taskId, name: group.name,
+        kind: group.starterExists ? "action_group" : "action",
+        parentId: "project-1", childIds, sequential: group.sequential,
+      }), tagIds: [] } };
+    }
   }
-  if (taskId === "starter-1" && model.starterExists) {
-    return { success: true, value: { task: task({
-      id: "starter-1", name: model.starterName, kind: "action", parentId: "group-1", childIds: [],
-    }), tagIds: [] } };
+  const starterMatch = /^starter-(\d+)$/.exec(taskId);
+  if (starterMatch !== null) {
+    const index = Number(starterMatch[1]) - 1;
+    const group = model.groups[index];
+    if (group?.starterExists) {
+      return { success: true, value: { task: task({
+        id: taskId, name: group.starterName, kind: "action",
+        parentId: `group-${index + 1}`, childIds: [], sequential: false,
+      }), tagIds: [] } };
+    }
   }
   return { success: false, reason: "not_exact", taskExists: false };
 }
 
-function task(input: { id: string; name: string; kind: "action" | "action_group"; parentId: string; childIds: string[] }): TaskView {
+function task(input: {
+  id: string;
+  name: string;
+  kind: "action" | "action_group";
+  parentId: string;
+  childIds: string[];
+  sequential: boolean;
+}): TaskView {
   return {
     id: input.id, name: input.name, note: "", kind: input.kind,
     status: {
@@ -304,8 +440,10 @@ function task(input: { id: string; name: string; kind: "action" | "action_group"
       defer: { direct: null, effective: null, source: "none" },
     },
     project: { id: "project-1", name: "Project" }, location: { inInbox: false },
-    hierarchy: { parentId: input.parentId, childIds: input.childIds, hasChildren: input.childIds.length > 0,
-      sequential: false, completedByChildren: false },
+    hierarchy: {
+      parentId: input.parentId, childIds: input.childIds, hasChildren: input.childIds.length > 0,
+      sequential: input.sequential, completedByChildren: false,
+    },
     tags: [], repeat: { isRepeating: false, rule: null }, estimate: { minutes: null },
     timestamps: { created: null, modified: null },
   };

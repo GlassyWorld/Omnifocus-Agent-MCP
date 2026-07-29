@@ -15,6 +15,7 @@ export type SkeletonVerificationFailure = {
     | "wrong_project_type"
     | "wrong_status"
     | "wrong_group_type"
+    | "wrong_sibling_order"
     | "unexpected_structure";
 };
 
@@ -79,12 +80,10 @@ export function verifyInitialSkeletonFinalization(input: {
   projectId: string;
   folderId: string;
   projectType: "parallel" | "sequential";
-  groupId: string;
-  starterTaskId: string;
   projectReadback: CreatedProjectVerificationReadResult;
-  groupReadback: CreatedTaskVerificationReadResult;
-  starterReadback: CreatedTaskVerificationReadResult;
+  groups: SkeletonGroupVerificationInput[];
 }): { success: true } | SkeletonVerificationFailure {
+  if (input.groups.length < 1 || input.groups.length > 2) return failure("unexpected_structure");
   if (!input.projectReadback.success) return failure("readback_failed");
   const project = input.projectReadback.value.project;
   if (project.id !== input.projectId) return failure("wrong_identity");
@@ -94,51 +93,37 @@ export function verifyInitialSkeletonFinalization(input: {
     return failure("wrong_project_type");
   }
   if (!project.status.active || project.status.raw !== "Active") return failure("wrong_status");
+  const groupIds = input.groups.map(group => group.groupId);
+  const declaredIds = input.groups.flatMap(group => [group.groupId, group.starterTaskId]);
   if (
-    project.tasks.directIds.length !== 1
-    || project.tasks.directIds[0] !== input.groupId
-    || project.tasks.allIds.length !== 2
-    || !project.tasks.allIds.includes(input.groupId)
-    || !project.tasks.allIds.includes(input.starterTaskId)
+    new Set(declaredIds).size !== declaredIds.length
+    || project.tasks.directIds.length !== groupIds.length
+    || project.tasks.allIds.length !== declaredIds.length
+    || declaredIds.some(id => !project.tasks.allIds.includes(id))
   ) return failure("unexpected_structure");
-
-  const group = exactTask(input.groupReadback, input.groupId);
-  if (!group.success) return group;
-  if (group.task.kind !== "action_group" || group.task.hierarchy.sequential) {
-    return failure("wrong_group_type");
+  if (project.tasks.directIds.some((id, index) => id !== groupIds[index])) {
+    return failure("wrong_sibling_order");
   }
-  if (group.task.project?.id !== input.projectId || group.task.hierarchy.parentId !== input.projectId) {
-    return failure("wrong_project");
-  }
-  if (
-    group.task.hierarchy.childIds.length !== 1
-    || group.task.hierarchy.childIds[0] !== input.starterTaskId
-  ) return failure("unexpected_structure");
 
-  const starter = exactTask(input.starterReadback, input.starterTaskId);
-  if (!starter.success) return starter;
-  if (starter.task.kind !== "action") return failure("wrong_object_type");
-  if (starter.task.project?.id !== input.projectId) return failure("wrong_project");
-  if (starter.task.hierarchy.parentId !== input.groupId) return failure("wrong_parent");
+  for (const declared of input.groups) {
+    const verification = verifyGroupAndStarter(input.projectId, declared, false);
+    if (!verification.success) return verification;
+  }
   return { success: true };
 }
 
 export function verifySkeletonReplay(input: {
   projectId: string;
   folderId: string;
-  groupId: string;
-  starterTaskId: string;
   projectReadback: CreatedProjectVerificationReadResult;
-  groupReadback: CreatedTaskVerificationReadResult;
-  starterReadback: CreatedTaskVerificationReadResult;
+  groups: SkeletonGroupVerificationInput[];
 }):
   | {
       success: true;
       current: {
         projectName: string;
         projectType: "parallel" | "sequential";
-        groupName: string;
-        starterName: string;
+        groups: Array<{ index: number; groupName: string; starterName: string }>;
       };
     }
   | SkeletonVerificationFailure {
@@ -147,32 +132,73 @@ export function verifySkeletonReplay(input: {
   if (project.id !== input.projectId) return failure("wrong_identity");
   if (project.folder?.id !== input.folderId) return failure("wrong_folder");
   if (project.kind !== "standard") return failure("wrong_object_type");
+  if (input.groups.length < 1 || input.groups.length > 2) return failure("unexpected_structure");
 
-  const group = exactTask(input.groupReadback, input.groupId);
-  if (!group.success) return group;
-  if (group.task.kind !== "action_group") return failure("wrong_group_type");
-  if (group.task.project?.id !== input.projectId || group.task.hierarchy.parentId !== input.projectId) {
-    return failure("wrong_project");
-  }
-  if (!group.task.hierarchy.childIds.includes(input.starterTaskId)) {
-    return failure("wrong_parent");
+  const siblingPositions = input.groups.map(group => project.tasks.directIds.indexOf(group.groupId));
+  if (siblingPositions.some(position => position < 0)) return failure("wrong_project");
+  if (siblingPositions.some((position, index) => index > 0 && position <= siblingPositions[index - 1]!)) {
+    return failure("wrong_sibling_order");
   }
 
-  const starter = exactTask(input.starterReadback, input.starterTaskId);
-  if (!starter.success) return starter;
-  if (starter.task.kind !== "action") return failure("wrong_object_type");
-  if (starter.task.project?.id !== input.projectId) return failure("wrong_project");
-  if (starter.task.hierarchy.parentId !== input.groupId) return failure("wrong_parent");
+  const currentGroups: Array<{ index: number; groupName: string; starterName: string }> = [];
+  for (const declared of input.groups) {
+    const verification = verifyGroupAndStarter(input.projectId, declared, true);
+    if (!verification.success) return verification;
+    currentGroups.push({
+      index: declared.index,
+      groupName: verification.group.name,
+      starterName: verification.starter.name,
+    });
+  }
 
   return {
     success: true,
     current: {
       projectName: project.name,
       projectType: project.sequential ? "sequential" : "parallel",
-      groupName: group.task.name,
-      starterName: starter.task.name,
+      groups: currentGroups,
     },
   };
+}
+
+type SkeletonGroupVerificationInput = {
+  index: number;
+  groupId: string;
+  starterTaskId: string;
+  groupReadback: CreatedTaskVerificationReadResult;
+  starterReadback: CreatedTaskVerificationReadResult;
+};
+
+function verifyGroupAndStarter(
+  projectId: string,
+  declared: SkeletonGroupVerificationInput,
+  allowAdditionalChildren: boolean,
+):
+  | { success: true; group: TaskView; starter: TaskView }
+  | SkeletonVerificationFailure {
+  const group = exactTask(declared.groupReadback, declared.groupId);
+  if (!group.success) return group;
+  if (group.task.kind !== "action_group" || group.task.hierarchy.sequential) {
+    return failure("wrong_group_type");
+  }
+  if (group.task.project?.id !== projectId || group.task.hierarchy.parentId !== projectId) {
+    return failure("wrong_project");
+  }
+  if (allowAdditionalChildren) {
+    if (!group.task.hierarchy.childIds.includes(declared.starterTaskId)) return failure("wrong_parent");
+  } else if (
+    group.task.hierarchy.childIds.length !== 1
+    || group.task.hierarchy.childIds[0] !== declared.starterTaskId
+  ) {
+    return failure("unexpected_structure");
+  }
+
+  const starter = exactTask(declared.starterReadback, declared.starterTaskId);
+  if (!starter.success) return starter;
+  if (starter.task.kind !== "action") return failure("wrong_object_type");
+  if (starter.task.project?.id !== projectId) return failure("wrong_project");
+  if (starter.task.hierarchy.parentId !== declared.groupId) return failure("wrong_parent");
+  return { success: true, group: group.task, starter: starter.task };
 }
 
 function exactTask(

@@ -66,10 +66,10 @@ export class ProjectSkeletonService {
     if (!parsed.success) {
       return skeletonFailure("invalid_arguments", "The Skeleton request does not match the strict contract.", false, true);
     }
-    if (parsed.data.groups.length !== 1) {
+    if (parsed.data.groups.length > 2) {
       return skeletonFailure(
-        "s2_scope_requires_one_group",
-        "S2 implements exactly one Action Group; multi-Group execution begins in S3.",
+        "s3_scope_supports_at_most_two_groups",
+        "S3 supports one or two Action Groups; capacity up to five begins in S4.",
         false,
         true,
       );
@@ -174,34 +174,38 @@ export class ProjectSkeletonService {
     record = projectResult.record;
     const projectId = projectResult.projectId;
 
-    const candidateResult = await this.ensureGroupCandidate(record, payload, projectId);
-    if (!candidateResult.success) return candidateResult.result;
-    record = candidateResult.record;
-    const groupId = candidateResult.groupId;
+    const verifiedGroups: Array<{ index: number; groupId: string; starterId: string }> = [];
+    for (let index = 0; index < payload.groups.length; index += 1) {
+      const candidateResult = await this.ensureGroupCandidate(record, payload, projectId, index);
+      if (!candidateResult.success) return candidateResult.result;
+      record = candidateResult.record;
+      const groupId = candidateResult.groupId;
 
-    const starterResult = await this.ensureStarter(record, payload, projectId, groupId);
-    if (!starterResult.success) return starterResult.result;
-    record = starterResult.record;
-    const starterId = starterResult.starterId;
+      const starterResult = await this.ensureStarter(record, payload, projectId, groupId, index);
+      if (!starterResult.success) return starterResult.result;
+      record = starterResult.record;
+      const starterId = starterResult.starterId;
 
-    const groupResult = await this.ensureVerifiedGroup(record, payload, projectId, groupId, starterId);
-    if (!groupResult.success) return groupResult.result;
-    record = groupResult.record;
+      const groupResult = await this.ensureVerifiedGroup(record, payload, projectId, groupId, starterId, index);
+      if (!groupResult.success) return groupResult.result;
+      record = groupResult.record;
+      verifiedGroups.push({ index, groupId, starterId });
+    }
 
-    const [projectReadback, groupReadback, starterReadback] = await Promise.all([
-      this.dependencies.readProject(projectId),
-      this.dependencies.readTask(groupId),
-      this.dependencies.readTask(starterId),
-    ]);
+    const projectReadback = await this.dependencies.readProject(projectId);
+    const finalizationGroups = await Promise.all(verifiedGroups.map(async group => ({
+      index: group.index,
+      groupId: group.groupId,
+      starterTaskId: group.starterId,
+      groupReadback: await this.dependencies.readTask(group.groupId),
+      starterReadback: await this.dependencies.readTask(group.starterId),
+    })));
     const finalization = verifyInitialSkeletonFinalization({
       projectId,
       folderId: payload.destination.folderId,
       projectType: payload.projectType,
-      groupId,
-      starterTaskId: starterId,
       projectReadback,
-      groupReadback,
-      starterReadback,
+      groups: finalizationGroups,
     });
     if (!finalization.success) {
       await this.fail(record, "partial", `initial_finalization.${finalization.code}`);
@@ -318,39 +322,40 @@ export class ProjectSkeletonService {
     record: ProjectSkeletonLedgerRecord,
     payload: CanonicalProjectSkeletonPayload,
     projectId: string,
+    index: number,
   ): Promise<
     | { success: true; record: ProjectSkeletonLedgerRecord; groupId: string }
     | { success: false; result: CreateProjectSkeletonResult }
   > {
-    const slot = record.groups[0]!;
+    const slot = record.groups[index]!;
     if (slot.candidateTaskId !== undefined) {
       if (slot.candidateVerified) return { success: true, record, groupId: slot.candidateTaskId };
       const verification = verifyGroupCandidate(
-        { id: slot.candidateTaskId, name: payload.groups[0]!.name, projectId },
+        { id: slot.candidateTaskId, name: payload.groups[index]!.name, projectId },
         await this.dependencies.readTask(slot.candidateTaskId),
       );
       if (!verification.success) {
         await this.fail(record, "partial", `group.candidate_verification.${verification.code}`, current => {
-          current.groups[0]!.state = verification.code === "readback_failed" ? "uncertain" : "failed";
+          current.groups[index]!.state = verification.code === "readback_failed" ? "uncertain" : "failed";
         });
         return { success: false, result: skeletonFailure("partial_success", "The Group candidate exists but could not be verified.", true, false, await this.verifiedProgress(record, payload)) };
       }
       record = await this.update(record, current => {
-        current.groups[0]!.state = "candidate_written";
-        current.groups[0]!.candidateVerified = true;
+        current.groups[index]!.state = "candidate_written";
+        current.groups[index]!.candidateVerified = true;
         return current;
       });
       return { success: true, record, groupId: slot.candidateTaskId };
     }
     if (slot.candidateDispatchStarted) {
       await this.fail(record, "uncertain", "group.candidate_outcome_uncertain", current => {
-        current.groups[0]!.state = "uncertain";
+        current.groups[index]!.state = "uncertain";
       });
       return { success: false, result: skeletonFailure("outcome_uncertain", "Group candidate creation may have occurred without a canonical identity.", true, false, await this.verifiedProgress(record, payload)) };
     }
 
     record = await this.update(record, current => {
-      const group = current.groups[0]!;
+      const group = current.groups[index]!;
       group.state = "pending";
       group.candidateDispatchStarted = true;
       group.candidateVerified = false;
@@ -358,40 +363,40 @@ export class ProjectSkeletonService {
     });
     let primitive: CreateTaskInProjectResult;
     try {
-      primitive = await this.dependencies.createTaskInProject(taskPayload(payload.groups[0]!.name, projectId));
+      primitive = await this.dependencies.createTaskInProject(taskPayload(payload.groups[index]!.name, projectId));
     } catch {
       await this.fail(record, "uncertain", "group.candidate_executor_failure", current => {
-        current.groups[0]!.state = "uncertain";
+        current.groups[index]!.state = "uncertain";
       });
       return { success: false, result: skeletonFailure("outcome_uncertain", "Group candidate creation ended with an unknown outcome.", true, false, await this.verifiedProgress(record, payload)) };
     }
     if (!primitive.success) {
       if (primitive.taskId !== undefined) {
         record = await this.update(record, current => {
-          current.groups[0]!.state = "candidate_written";
-          current.groups[0]!.candidateTaskId = primitive.taskId;
+          current.groups[index]!.state = "candidate_written";
+          current.groups[index]!.candidateTaskId = primitive.taskId;
           return current;
         });
-        return this.ensureGroupCandidate(record, payload, projectId);
+        return this.ensureGroupCandidate(record, payload, projectId, index);
       }
       if (primitive.phase === "prewrite") {
         await this.fail(record, "partial", `group.candidate_prewrite.${primitive.errorCategory}`, current => {
-          current.groups[0]!.state = "failed";
-          current.groups[0]!.candidateDispatchStarted = false;
+          current.groups[index]!.state = "failed";
+          current.groups[index]!.candidateDispatchStarted = false;
         });
         return { success: false, result: skeletonFailure("partial_success", "The verified Project exists, but Group candidate creation was rejected before write.", true, false, await this.verifiedProgress(record, payload)) };
       }
       await this.fail(record, "uncertain", "group.candidate_outcome_uncertain", current => {
-        current.groups[0]!.state = "uncertain";
+        current.groups[index]!.state = "uncertain";
       });
       return { success: false, result: skeletonFailure("outcome_uncertain", "Group candidate creation may have occurred without a canonical identity.", true, false, await this.verifiedProgress(record, payload)) };
     }
     record = await this.update(record, current => {
-      current.groups[0]!.state = "candidate_written";
-      current.groups[0]!.candidateTaskId = primitive.taskId;
+      current.groups[index]!.state = "candidate_written";
+      current.groups[index]!.candidateTaskId = primitive.taskId;
       return current;
     });
-    return this.ensureGroupCandidate(record, payload, projectId);
+    return this.ensureGroupCandidate(record, payload, projectId, index);
   }
 
   private async ensureStarter(
@@ -399,81 +404,82 @@ export class ProjectSkeletonService {
     payload: CanonicalProjectSkeletonPayload,
     projectId: string,
     groupId: string,
+    index: number,
   ): Promise<
     | { success: true; record: ProjectSkeletonLedgerRecord; starterId: string }
     | { success: false; result: CreateProjectSkeletonResult }
   > {
-    const slot = record.groups[0]!.starter;
+    const slot = record.groups[index]!.starter;
     if (slot.state === "verified" && slot.taskId !== undefined) {
       return { success: true, record, starterId: slot.taskId };
     }
     if (slot.taskId !== undefined) {
       const verification = verifyStarterAction({
         id: slot.taskId,
-        name: payload.groups[0]!.starterAction.name,
+        name: payload.groups[index]!.starterAction.name,
         projectId,
         parentTaskId: groupId,
       }, await this.dependencies.readTask(slot.taskId));
       if (!verification.success) {
         await this.fail(record, "partial", `starter.verification.${verification.code}`, current => {
-          current.groups[0]!.starter.state = verification.code === "readback_failed" ? "uncertain" : "failed";
+          current.groups[index]!.starter.state = verification.code === "readback_failed" ? "uncertain" : "failed";
         });
         return { success: false, result: skeletonFailure("partial_success", "The starter may exist, but exact verification failed.", true, false, await this.verifiedProgress(record, payload)) };
       }
       record = await this.update(record, current => {
-        current.groups[0]!.starter.state = "verified";
+        current.groups[index]!.starter.state = "verified";
         return current;
       });
       return { success: true, record, starterId: slot.taskId };
     }
     if (slot.dispatchStarted) {
       await this.fail(record, "uncertain", "starter.outcome_uncertain", current => {
-        current.groups[0]!.starter.state = "uncertain";
+        current.groups[index]!.starter.state = "uncertain";
       });
       return { success: false, result: skeletonFailure("outcome_uncertain", "Starter creation may have occurred without a canonical identity.", true, false, await this.verifiedProgress(record, payload)) };
     }
 
     record = await this.update(record, current => {
-      current.groups[0]!.starter = { state: "pending", dispatchStarted: true };
+      current.groups[index]!.starter = { state: "pending", dispatchStarted: true };
       return current;
     });
     let primitive: CreateStarterActionUnderCandidateResult;
     try {
       primitive = await this.dependencies.createStarterUnderCandidate({
-        name: payload.groups[0]!.starterAction.name,
+        name: payload.groups[index]!.starterAction.name,
         candidateTaskId: groupId,
         projectId,
       });
     } catch {
       await this.fail(record, "uncertain", "starter.executor_failure", current => {
-        current.groups[0]!.starter.state = "uncertain";
+        current.groups[index]!.starter.state = "uncertain";
       });
       return { success: false, result: skeletonFailure("outcome_uncertain", "Starter creation ended with an unknown outcome.", true, false, await this.verifiedProgress(record, payload)) };
     }
     if (!primitive.success) {
       if (primitive.taskId !== undefined) {
         record = await this.update(record, current => {
-          current.groups[0]!.starter = { state: "written", dispatchStarted: true, taskId: primitive.taskId };
+          current.groups[index]!.starter = { state: "written", dispatchStarted: true, taskId: primitive.taskId };
           return current;
         });
-        return this.ensureStarter(record, payload, projectId, groupId);
+        return this.ensureStarter(record, payload, projectId, groupId, index);
       }
       if (primitive.phase === "prewrite") {
         await this.fail(record, "partial", `starter.prewrite.${primitive.errorCategory}`, current => {
-          current.groups[0]!.starter = { state: "failed", dispatchStarted: false };
+          current.groups[index]!.starter = { state: "failed", dispatchStarted: false };
         });
         return { success: false, result: skeletonFailure("partial_success", "The Group candidate exists, but starter creation was rejected before write.", true, false, await this.verifiedProgress(record, payload)) };
       }
       await this.fail(record, "uncertain", "starter.outcome_uncertain", current => {
-        current.groups[0]!.starter.state = "uncertain";
+        current.groups[index]!.starter.state = "uncertain";
       });
       return { success: false, result: skeletonFailure("outcome_uncertain", "Starter creation may have occurred without a canonical identity.", true, false, await this.verifiedProgress(record, payload)) };
     }
     record = await this.update(record, current => {
-      current.groups[0]!.starter = { state: "written", dispatchStarted: true, taskId: primitive.taskId };
+      current.groups[index]!.starter = { state: "written", dispatchStarted: true, taskId: primitive.taskId };
       return current;
     });
-    return this.ensureStarter(record, payload, projectId, groupId);
+    return this.ensureStarter(record, payload, projectId, groupId, index);
   }
 
   private async ensureVerifiedGroup(
@@ -482,25 +488,26 @@ export class ProjectSkeletonService {
     projectId: string,
     groupId: string,
     starterId: string,
+    index: number,
   ): Promise<
     | { success: true; record: ProjectSkeletonLedgerRecord }
     | { success: false; result: CreateProjectSkeletonResult }
   > {
-    if (record.groups[0]!.state === "verified_as_group") return { success: true, record };
+    if (record.groups[index]!.state === "verified_as_group") return { success: true, record };
     const verification = verifyActionGroupAfterStarter({
       id: groupId,
-      name: payload.groups[0]!.name,
+      name: payload.groups[index]!.name,
       projectId,
       starterTaskId: starterId,
     }, await this.dependencies.readTask(groupId));
     if (!verification.success) {
       await this.fail(record, "partial", `group.verification.${verification.code}`, current => {
-        current.groups[0]!.state = verification.code === "readback_failed" ? "uncertain" : "failed";
+        current.groups[index]!.state = verification.code === "readback_failed" ? "uncertain" : "failed";
       });
       return { success: false, result: skeletonFailure("partial_success", "The starter was verified, but its parent was not a verified parallel Action Group.", true, false, await this.verifiedProgress(record, payload)) };
     }
     record = await this.update(record, current => {
-      current.groups[0]!.state = "verified_as_group";
+      current.groups[index]!.state = "verified_as_group";
       return current;
     });
     return { success: true, record };
@@ -512,24 +519,30 @@ export class ProjectSkeletonService {
     idempotencyKey: string,
   ): Promise<CreateProjectSkeletonResult> {
     const projectId = record.project.projectId;
-    const groupId = record.groups[0]?.candidateTaskId;
-    const starterId = record.groups[0]?.starter.taskId;
-    if (projectId === undefined || groupId === undefined || starterId === undefined) {
+    const recordedGroups = record.groups.map(group => ({
+      index: group.index,
+      groupId: group.candidateTaskId,
+      starterId: group.starter.taskId,
+    }));
+    if (
+      projectId === undefined
+      || recordedGroups.some(group => group.groupId === undefined || group.starterId === undefined)
+    ) {
       return skeletonFailure("write_disabled", "The verified Skeleton Ledger record is incomplete.", true, false);
     }
-    const [projectReadback, groupReadback, starterReadback] = await Promise.all([
-      this.dependencies.readProject(projectId),
-      this.dependencies.readTask(groupId),
-      this.dependencies.readTask(starterId),
-    ]);
+    const projectReadback = await this.dependencies.readProject(projectId);
+    const replayGroups = await Promise.all(recordedGroups.map(async group => ({
+      index: group.index,
+      groupId: group.groupId!,
+      starterTaskId: group.starterId!,
+      groupReadback: await this.dependencies.readTask(group.groupId!),
+      starterReadback: await this.dependencies.readTask(group.starterId!),
+    })));
     const replay = verifySkeletonReplay({
       projectId,
       folderId: payload.destination.folderId,
-      groupId,
-      starterTaskId: starterId,
       projectReadback,
-      groupReadback,
-      starterReadback,
+      groups: replayGroups,
     });
     if (!replay.success) {
       return skeletonFailure("replay_target_unavailable", "The recorded Skeleton identities or ancestry could not be verified.", true, false);
@@ -542,15 +555,19 @@ export class ProjectSkeletonService {
         name: replay.current.projectName,
         folderId: payload.destination.folderId,
         projectType: replay.current.projectType,
-        verified: true,
+        verified: true as const,
       },
-      groups: [{
-        index: 0,
-        id: groupId,
-        name: replay.current.groupName,
+      groups: replay.current.groups.map(current => ({
+        index: current.index,
+        id: recordedGroups[current.index]!.groupId!,
+        name: current.groupName,
         verified: true,
-        starterAction: { id: starterId, name: replay.current.starterName, verified: true },
-      }],
+        starterAction: {
+          id: recordedGroups[current.index]!.starterId!,
+          name: current.starterName,
+          verified: true as const,
+        },
+      })),
       partial: false,
     };
   }
@@ -562,8 +579,6 @@ export class ProjectSkeletonService {
     replayed: boolean,
   ): CreateProjectSkeletonResult {
     const projectId = record.project.projectId!;
-    const groupId = record.groups[0]!.candidateTaskId!;
-    const starterId = record.groups[0]!.starter.taskId!;
     return {
       success: true,
       operation: { idempotencyKey, replayed },
@@ -574,13 +589,17 @@ export class ProjectSkeletonService {
         projectType: payload.projectType,
         verified: true,
       },
-      groups: [{
-        index: 0,
-        id: groupId,
-        name: payload.groups[0]!.name,
+      groups: record.groups.map((group, index) => ({
+        index,
+        id: group.candidateTaskId!,
+        name: payload.groups[index]!.name,
         verified: true,
-        starterAction: { id: starterId, name: payload.groups[0]!.starterAction.name, verified: true },
-      }],
+        starterAction: {
+          id: group.starter.taskId!,
+          name: payload.groups[index]!.starterAction.name,
+          verified: true,
+        },
+      })),
       partial: false,
     };
   }
@@ -599,35 +618,38 @@ export class ProjectSkeletonService {
         verified: true,
       },
     };
-    const group = record.groups[0];
-    if (
-      group?.state === "verified_as_group"
+    const groups = record.groups.flatMap((group, index) => (
+      group.state === "verified_as_group"
       && group.candidateTaskId !== undefined
       && group.starter.taskId !== undefined
-    ) {
-      progress.groups = [{
-        index: 0,
+        ? [{
+        index,
         id: group.candidateTaskId,
-        name: payload.groups[0]!.name,
-        verified: true,
+        name: payload.groups[index]!.name,
+        verified: true as const,
         starterAction: {
           id: group.starter.taskId,
-          name: payload.groups[0]!.starterAction.name,
-          verified: true,
+          name: payload.groups[index]!.starterAction.name,
+          verified: true as const,
         },
-      }];
-    }
+      }]
+        : []
+    ));
+    if (groups.length > 0) progress.groups = groups;
     return progress;
   }
 
   private unrecoverableDispatch(record: ProjectSkeletonLedgerRecord): boolean {
     if (record.project.dispatchStarted && record.project.projectId === undefined && record.project.state !== "failed") return true;
-    const group = record.groups[0];
-    if (group === undefined) return true;
-    if (group.candidateDispatchStarted && group.candidateTaskId === undefined && group.state !== "failed") return true;
-    return group.starter.dispatchStarted
-      && group.starter.taskId === undefined
-      && group.starter.state !== "failed";
+    if (record.groups.length === 0) return true;
+    return record.groups.some(group => (
+      (group.candidateDispatchStarted && group.candidateTaskId === undefined && group.state !== "failed")
+      || (
+        group.starter.dispatchStarted
+        && group.starter.taskId === undefined
+        && group.starter.state !== "failed"
+      )
+    ));
   }
 
   private recordMayHaveWritten(record: ProjectSkeletonLedgerRecord): boolean {

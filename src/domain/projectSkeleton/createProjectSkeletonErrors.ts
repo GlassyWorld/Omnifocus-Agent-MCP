@@ -2,7 +2,7 @@ import type { CreateProjectSkeletonFailure } from "./createProjectSkeletonSchema
 
 export type ProjectSkeletonErrorCode =
   | "invalid_arguments"
-  | "s2_scope_requires_one_group"
+  | "s3_scope_supports_at_most_two_groups"
   | "idempotency_conflict"
   | "folder_not_eligible"
   | "project_name_conflict"

@@ -59,6 +59,37 @@ describe("dedicated fixed-slot Skeleton Ledger", () => {
     expect(updated.groups[0]?.starter.taskId).toBe("starter-1");
   });
 
+  it("preserves independent fixed slots when the second Group is only partial", async () => {
+    const { ledger } = await fixture();
+    const key = "c".repeat(64);
+    await ledger.reserve(key, "d".repeat(64), 2);
+    const updated = await ledger.update(key, current => {
+      current.project = { state: "verified", dispatchStarted: true, projectId: "project-1" };
+      current.groups[0] = {
+        index: 0,
+        state: "verified_as_group",
+        candidateDispatchStarted: true,
+        candidateVerified: true,
+        candidateTaskId: "group-1",
+        starter: { state: "verified", dispatchStarted: true, taskId: "starter-1" },
+      };
+      current.groups[1] = {
+        index: 1,
+        state: "candidate_written",
+        candidateDispatchStarted: true,
+        candidateVerified: true,
+        candidateTaskId: "group-2",
+        starter: { state: "failed", dispatchStarted: false },
+      };
+      current.state = "partial";
+      return current;
+    });
+    expect(updated.groups).toMatchObject([
+      { index: 0, state: "verified_as_group", candidateTaskId: "group-1", starter: { taskId: "starter-1" } },
+      { index: 1, state: "candidate_written", candidateTaskId: "group-2", starter: { state: "failed" } },
+    ]);
+  });
+
   it("fails closed for checksum tampering", async () => {
     const { root, ledger } = await fixture();
     const key = "a".repeat(64);

@@ -25,12 +25,10 @@ function task(overrides: Partial<TaskView> = {}): TaskView {
       planned: { direct: null, effective: null, source: "none" },
       defer: { direct: null, effective: null, source: "none" },
     },
-    project: { id: "project-1", name: "Project" },
-    location: { inInbox: false },
+    project: { id: "project-1", name: "Project" }, location: { inInbox: false },
     hierarchy: { parentId: "project-1", childIds: [], hasChildren: false, sequential: false, completedByChildren: false },
     tags: [], repeat: { isRepeating: false, rule: null }, estimate: { minutes: null },
-    timestamps: { created: null, modified: null },
-    ...overrides,
+    timestamps: { created: null, modified: null }, ...overrides,
   };
 }
 
@@ -55,63 +53,126 @@ function projectRead(value: ProjectView): CreatedProjectVerificationReadResult {
   return { success: true, value: { objectType: "project", project: value } };
 }
 
-const groupAfterStarter = () => task({
-  kind: "action_group",
-  hierarchy: { parentId: "project-1", childIds: ["starter-1"], hasChildren: true, sequential: false, completedByChildren: false },
-});
-const starter = () => task({
-  id: "starter-1", name: "Start", kind: "action",
-  hierarchy: { parentId: "group-1", childIds: [], hasChildren: false, sequential: false, completedByChildren: false },
-});
+function group(index: number, extraChildren: string[] = [], overrides: Partial<TaskView> = {}): TaskView {
+  const number = index + 1;
+  return task({
+    id: `group-${number}`,
+    name: index === 0 ? "Plan" : "Build",
+    kind: "action_group",
+    hierarchy: {
+      parentId: "project-1",
+      childIds: [`starter-${number}`, ...extraChildren],
+      hasChildren: true,
+      sequential: false,
+      completedByChildren: false,
+    },
+    ...overrides,
+  });
+}
+
+function starter(index: number, overrides: Partial<TaskView> = {}): TaskView {
+  const number = index + 1;
+  return task({
+    id: `starter-${number}`,
+    name: index === 0 ? "Start" : "Open editor",
+    kind: "action",
+    hierarchy: { parentId: `group-${number}`, childIds: [], hasChildren: false, sequential: false, completedByChildren: false },
+    ...overrides,
+  });
+}
+
+function declared(index: number, groupValue = group(index), starterValue = starter(index)) {
+  const number = index + 1;
+  return {
+    index,
+    groupId: `group-${number}`,
+    starterTaskId: `starter-${number}`,
+    groupReadback: taskRead(groupValue),
+    starterReadback: taskRead(starterValue),
+  };
+}
 
 describe("fixed Skeleton verification modes", () => {
   it("verifies candidate, starter, and parallel Action Group only in the frozen order", () => {
     expect(verifyGroupCandidate({ id: "group-1", name: "Plan", projectId: "project-1" }, taskRead(task())).success).toBe(true);
-    expect(verifyStarterAction({ id: "starter-1", name: "Start", projectId: "project-1", parentTaskId: "group-1" }, taskRead(starter())).success).toBe(true);
-    expect(verifyActionGroupAfterStarter({ id: "group-1", name: "Plan", projectId: "project-1", starterTaskId: "starter-1" }, taskRead(groupAfterStarter())).success).toBe(true);
+    expect(verifyStarterAction({ id: "starter-1", name: "Start", projectId: "project-1", parentTaskId: "group-1" }, taskRead(starter(0))).success).toBe(true);
+    expect(verifyActionGroupAfterStarter({ id: "group-1", name: "Plan", projectId: "project-1", starterTaskId: "starter-1" }, taskRead(group(0))).success).toBe(true);
   });
 
-  it("rejects wrong identity, placement, type, and sequential Group fail-closed", () => {
+  it("rejects wrong identity, placement, and sequential Group fail-closed", () => {
     expect(verifyGroupCandidate({ id: "group-1", name: "Plan", projectId: "project-1" }, taskRead(task({ id: "other" }))))
       .toEqual({ success: false, code: "wrong_identity" });
-    expect(verifyStarterAction({ id: "starter-1", name: "Start", projectId: "project-1", parentTaskId: "group-1" }, taskRead(task({ id: "starter-1", name: "Start", hierarchy: { parentId: "other", childIds: [], hasChildren: false, sequential: false, completedByChildren: false } }))))
+    expect(verifyStarterAction({ id: "starter-1", name: "Start", projectId: "project-1", parentTaskId: "group-1" }, taskRead(starter(0, { hierarchy: { parentId: "other", childIds: [], hasChildren: false, sequential: false, completedByChildren: false } }))))
       .toEqual({ success: false, code: "wrong_parent" });
-    expect(verifyActionGroupAfterStarter({ id: "group-1", name: "Plan", projectId: "project-1", starterTaskId: "starter-1" }, taskRead(task({ kind: "action_group", hierarchy: { parentId: "project-1", childIds: ["starter-1"], hasChildren: true, sequential: true, completedByChildren: false } }))))
+    expect(verifyActionGroupAfterStarter({ id: "group-1", name: "Plan", projectId: "project-1", starterTaskId: "starter-1" }, taskRead(group(0, [], { hierarchy: { parentId: "project-1", childIds: ["starter-1"], hasChildren: true, sequential: true, completedByChildren: false } }))))
       .toEqual({ success: false, code: "wrong_group_type" });
   });
 
-  it("requires an exact immediate structure for initial finalization", () => {
+  it("requires the exact immediate two-Group structure and request order", () => {
     const base = {
       projectId: "project-1", folderId: "folder-1", projectType: "parallel" as const,
-      groupId: "group-1", starterTaskId: "starter-1",
-      groupReadback: taskRead(groupAfterStarter()), starterReadback: taskRead(starter()),
+      groups: [declared(0), declared(1)],
     };
-    expect(verifyInitialSkeletonFinalization({ ...base, projectReadback: projectRead(project()) }))
+    const exact = project({
+      tasks: { ...project().tasks, directIds: ["group-1", "group-2"], allIds: ["group-1", "starter-1", "group-2", "starter-2"], total: 4 },
+    });
+    expect(verifyInitialSkeletonFinalization({ ...base, projectReadback: projectRead(exact) }))
       .toEqual({ success: true });
     expect(verifyInitialSkeletonFinalization({
       ...base,
-      projectReadback: projectRead(project({ tasks: { ...project().tasks, directIds: ["group-1", "extra"], allIds: ["group-1", "starter-1", "extra"], total: 3 } })),
+      projectReadback: projectRead({ ...exact, tasks: { ...exact.tasks, directIds: ["group-2", "group-1"] } }),
+    })).toEqual({ success: false, code: "wrong_sibling_order" });
+    expect(verifyInitialSkeletonFinalization({
+      ...base,
+      projectReadback: projectRead({ ...exact, tasks: { ...exact.tasks, directIds: ["group-1", "extra", "group-2"], allIds: [...exact.tasks.allIds, "extra"], total: 5 } }),
     })).toEqual({ success: false, code: "unexpected_structure" });
   });
 
-  it("allows later names and extra Actions during verified replay", () => {
+  it("allows replay renames, extra Actions, and extra siblings while preserving relative order", () => {
+    const replayProject = project({
+      name: "Renamed Project",
+      tasks: { ...project().tasks, directIds: ["other-before", "group-1", "other-middle", "group-2"], allIds: ["other-before", "group-1", "starter-1", "later-1", "other-middle", "group-2", "starter-2"], total: 7 },
+    });
     const replay = verifySkeletonReplay({
-      projectId: "project-1", folderId: "folder-1", groupId: "group-1", starterTaskId: "starter-1",
-      projectReadback: projectRead(project({ name: "Renamed Project", tasks: { ...project().tasks, allIds: ["group-1", "starter-1", "later-action"], total: 3 } })),
-      groupReadback: taskRead(task({ name: "Renamed Group", kind: "action_group", hierarchy: { parentId: "project-1", childIds: ["starter-1", "later-action"], hasChildren: true, sequential: true, completedByChildren: false } })),
-      starterReadback: taskRead(task({ id: "starter-1", name: "Renamed Starter", hierarchy: { parentId: "group-1", childIds: [], hasChildren: false, sequential: false, completedByChildren: false } })),
+      projectId: "project-1", folderId: "folder-1", projectReadback: projectRead(replayProject),
+      groups: [
+        declared(0, group(0, ["later-1"], { name: "Renamed Group" }), starter(0, { name: "Renamed Starter" })),
+        declared(1),
+      ],
     });
     expect(replay).toEqual({
       success: true,
-      current: { projectName: "Renamed Project", projectType: "parallel", groupName: "Renamed Group", starterName: "Renamed Starter" },
+      current: {
+        projectName: "Renamed Project",
+        projectType: "parallel",
+        groups: [
+          { index: 0, groupName: "Renamed Group", starterName: "Renamed Starter" },
+          { index: 1, groupName: "Build", starterName: "Open editor" },
+        ],
+      },
     });
   });
 
-  it("rejects replay when canonical ancestry is broken", () => {
+  it("rejects replay on reversed order, changed ancestry, missing identity, or sequential Group", () => {
+    const base = { projectId: "project-1", folderId: "folder-1", groups: [declared(0), declared(1)] };
     expect(verifySkeletonReplay({
-      projectId: "project-1", folderId: "folder-1", groupId: "group-1", starterTaskId: "starter-1",
-      projectReadback: projectRead(project()), groupReadback: taskRead(groupAfterStarter()),
-      starterReadback: taskRead(task({ id: "starter-1", name: "Start", hierarchy: { parentId: "other", childIds: [], hasChildren: false, sequential: false, completedByChildren: false } })),
+      ...base,
+      projectReadback: projectRead(project({ tasks: { ...project().tasks, directIds: ["group-2", "group-1"], allIds: ["group-2", "starter-2", "group-1", "starter-1"], total: 4 } })),
+    })).toEqual({ success: false, code: "wrong_sibling_order" });
+    expect(verifySkeletonReplay({
+      ...base,
+      projectReadback: projectRead(project({ tasks: { ...project().tasks, directIds: ["group-1", "group-2"], allIds: ["group-1", "starter-1", "group-2", "starter-2"], total: 4 } })),
+      groups: [declared(0), declared(1, group(1, [], { id: "replacement" }))],
+    })).toEqual({ success: false, code: "wrong_identity" });
+    expect(verifySkeletonReplay({
+      ...base,
+      projectReadback: projectRead(project({ tasks: { ...project().tasks, directIds: ["group-1", "group-2"], allIds: ["group-1", "starter-1", "group-2", "starter-2"], total: 4 } })),
+      groups: [declared(0), declared(1, group(1), starter(1, { hierarchy: { parentId: "other", childIds: [], hasChildren: false, sequential: false, completedByChildren: false } }))],
     })).toEqual({ success: false, code: "wrong_parent" });
+    expect(verifySkeletonReplay({
+      ...base,
+      projectReadback: projectRead(project({ tasks: { ...project().tasks, directIds: ["group-1", "group-2"], allIds: ["group-1", "starter-1", "group-2", "starter-2"], total: 4 } })),
+      groups: [declared(0), declared(1, group(1, [], { hierarchy: { parentId: "project-1", childIds: ["starter-2"], hasChildren: true, sequential: true, completedByChildren: false } }))],
+    })).toEqual({ success: false, code: "wrong_group_type" });
   });
 });
