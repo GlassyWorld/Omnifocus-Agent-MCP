@@ -5,6 +5,7 @@ import type { ServerProfile } from "./config/serverProfile.js";
 import { registerResources } from "./resources/index.js";
 import { Logger } from "./utils/logger.js";
 import type { RequestHandlerExtra } from "./types/sdkProtocolCompat.js";
+import { isCreateProjectSkeletonEnabled } from "./config/createProjectSkeletonFeatureFlag.js";
 
 import * as dumpDatabaseTool from "./tools/definitions/dumpDatabase.js";
 import * as addOmniFocusTaskTool from "./tools/definitions/addOmniFocusTask.js";
@@ -24,6 +25,7 @@ import * as getPerspectiveViewTool from "./tools/definitions/getPerspectiveView.
 import * as listTagsTool from "./tools/definitions/listTags.js";
 import * as createTagTool from "./tools/definitions/createTag.js";
 import * as createTaskTool from "./tools/definitions/createTask.js";
+import * as createProjectSkeletonTool from "./tools/definitions/createProjectSkeleton.js";
 
 type ToolModule = {
   schema: { shape: ZodRawShape };
@@ -67,6 +69,7 @@ type ToolRegistration = {
   description: string;
   tool: ToolModule;
   profiles: readonly ServerProfile[];
+  enabled?: (env: NodeJS.ProcessEnv) => boolean;
 };
 
 export const TOOL_REGISTRY: readonly ToolRegistration[] = [
@@ -155,6 +158,13 @@ export const TOOL_REGISTRY: readonly ToolRegistration[] = [
     profiles: ["personal-production"],
   },
   {
+    name: "create_project_skeleton",
+    description: "Create one fixed OmniFocus Project skeleton only after an explicit user request: one Project in an exact canonical Folder, 1-5 parallel Action Groups, and exactly one starter Action in each Group (maximum 11 objects). The request must include an explicit parallel/sequential Project type and a client-provided UUID idempotencyKey. Use create_task for an ordinary single Task or later Project expansion.",
+    tool: createProjectSkeletonTool,
+    profiles: ["personal-production"],
+    enabled: isCreateProjectSkeletonEnabled,
+  },
+  {
     name: "list_perspectives",
     description: "List all available perspectives in OmniFocus, including built-in perspectives (Inbox, Projects, Tags, etc.) and custom perspectives (Pro feature)",
     tool: listPerspectivesTool,
@@ -181,16 +191,33 @@ export const TOOL_REGISTRY: readonly ToolRegistration[] = [
 ];
 
 export const ALL_TOOL_NAMES = TOOL_REGISTRY.map(({ name }) => name);
-export const PERSONAL_PRODUCTION_TOOL_NAMES = TOOL_REGISTRY
-  .filter(({ profiles }) => profiles.includes("personal-production"))
-  .map(({ name }) => name);
+export const PERSONAL_PRODUCTION_TOOL_NAMES = getToolNamesForProfile(
+  "personal-production",
+  {},
+);
+
+export function getToolNamesForProfile(
+  profile: ServerProfile,
+  env: NodeJS.ProcessEnv = process.env,
+): string[] {
+  return TOOL_REGISTRY
+    .filter(registration => (
+      registration.profiles.includes(profile)
+      && (registration.enabled?.(env) ?? true)
+    ))
+    .map(({ name }) => name);
+}
 
 export function registerToolsForProfile(
   server: McpServer,
-  profile: ServerProfile
+  profile: ServerProfile,
+  env: NodeJS.ProcessEnv = process.env,
 ): void {
   const registrations = TOOL_REGISTRY.filter(
-    registration => registration.profiles.includes(profile)
+    registration => (
+      registration.profiles.includes(profile)
+      && (registration.enabled?.(env) ?? true)
+    )
   );
   const registryServer = server as RegistryMcpServer;
 

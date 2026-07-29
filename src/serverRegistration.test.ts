@@ -6,6 +6,7 @@ import { Logger } from "./utils/logger.js";
 import type { ZodRawShape, ZodTypeAny } from "zod";
 import {
   ALL_TOOL_NAMES,
+  getToolNamesForProfile,
   PERSONAL_PRODUCTION_TOOL_NAMES,
   registerResourcesForProfile,
   registerToolsForProfile,
@@ -39,7 +40,19 @@ const EXPECTED_FULL_TOOLS = [
   "create_tag",
 ].sort();
 
-const EXPECTED_ALL_TOOLS = [...EXPECTED_FULL_TOOLS, "create_task", "search_tags"].sort();
+const EXPECTED_ENABLED_PRODUCTION_TOOLS = [
+  ...EXPECTED_PRODUCTION_TOOLS,
+  "create_project_skeleton",
+].sort();
+const EXPECTED_ALL_TOOLS = [
+  ...EXPECTED_FULL_TOOLS,
+  "create_project_skeleton",
+  "create_task",
+  "search_tags",
+].sort();
+const skeletonEnabledEnv = {
+  OMNIFOCUS_CREATE_PROJECT_SKELETON_ENABLED: "true",
+};
 
 type RegistrationRecorder = {
   toolNames: string[];
@@ -226,6 +239,69 @@ describe("profile-specific server registration", () => {
     }
   });
 
+  it("publishes the complete strict create_project_skeleton contract only when enabled", async () => {
+    const server = new McpServer({ name: "skeleton-schema-test-server", version: "1.0.0" });
+    const client = new Client({ name: "skeleton-schema-test-client", version: "1.0.0" });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    registerToolsForProfile(server, "personal-production", skeletonEnabledEnv);
+
+    try {
+      await server.connect(serverTransport);
+      await client.connect(clientTransport);
+      const listed = await client.listTools();
+      const skeleton = listed.tools.find(tool => tool.name === "create_project_skeleton");
+
+      expect(skeleton?.inputSchema).toMatchObject({
+        type: "object",
+        additionalProperties: false,
+        required: ["name", "destination", "projectType", "groups", "idempotencyKey"],
+      });
+      expect(Object.keys(skeleton?.inputSchema.properties ?? {}).sort()).toEqual([
+        "destination",
+        "groups",
+        "idempotencyKey",
+        "name",
+        "projectType",
+      ]);
+      expect(skeleton?.inputSchema.properties?.groups).toMatchObject({
+        type: "array",
+        minItems: 1,
+        maxItems: 5,
+      });
+      expect(skeleton?.inputSchema.properties?.groups?.items).toMatchObject({
+        type: "object",
+        additionalProperties: false,
+        required: ["name", "starterAction"],
+      });
+      expect(skeleton?.outputSchema).toMatchObject({
+        type: "object",
+        additionalProperties: false,
+        required: ["success"],
+      });
+      expect(Object.keys(skeleton?.outputSchema?.properties ?? {}).sort()).toEqual([
+        "code",
+        "groups",
+        "mayHaveWritten",
+        "message",
+        "operation",
+        "partial",
+        "progress",
+        "project",
+        "retrySafe",
+        "success",
+      ]);
+      expect(skeleton?.annotations).toEqual({
+        readOnlyHint: false,
+        destructiveHint: false,
+        openWorldHint: false,
+        idempotentHint: true,
+      });
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+
   it("registers exactly five reads plus the write-disabled-capable create_task and no resources for personal-production", () => {
     const recorder = createRegistrationRecorder();
 
@@ -286,6 +362,24 @@ describe("profile-specific server registration", () => {
       },
       idempotencyKey: "123e4567-e89b-42d3-a456-426614174000",
     }).success).toBe(false);
+  });
+
+  it("keeps the Skeleton gate default-off and registers the Tool exactly once when enabled", () => {
+    const disabled = createRegistrationRecorder();
+    const enabled = createRegistrationRecorder();
+
+    registerToolsForProfile(disabled.server, "personal-production", {});
+    registerToolsForProfile(enabled.server, "personal-production", skeletonEnabledEnv);
+
+    expect(disabled.toolNames.slice().sort()).toEqual(EXPECTED_PRODUCTION_TOOLS);
+    expect(enabled.toolNames.slice().sort()).toEqual(EXPECTED_ENABLED_PRODUCTION_TOOLS);
+    expect(enabled.toolNames.filter(name => name === "create_project_skeleton")).toHaveLength(1);
+    expect(getToolNamesForProfile("personal-production", {}).sort())
+      .toEqual(EXPECTED_PRODUCTION_TOOLS);
+    expect(getToolNamesForProfile("personal-production", skeletonEnabledEnv).sort())
+      .toEqual(EXPECTED_ENABLED_PRODUCTION_TOOLS);
+    expect(disabled.toolNames.filter(name => name !== "create_project_skeleton").sort())
+      .toEqual(enabled.toolNames.filter(name => name !== "create_project_skeleton").sort());
   });
 
   it("registers the complete upstream tool and resource surface for upstream-full", () => {
