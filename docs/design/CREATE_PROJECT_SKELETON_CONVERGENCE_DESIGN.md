@@ -2,7 +2,9 @@
 
 状态：`CREATE_PROJECT_SKELETON_DESIGN_REVISION_COMPLETE`
 
-Revision: `S0-R1 IMPLEMENTATION CONTRACT READY`
+Revision: `S0-R2 IMPLEMENTATION CONTRACT FINAL`
+
+Implementation readiness: `READY FOR S1`
 
 本报告是 S0 只读设计 checkpoint。它只描述实施边界，不实现
 `create_project_skeleton`，也不改变现有生产 Tool 契约。
@@ -18,8 +20,9 @@ Revision: `S0-R1 IMPLEMENTATION CONTRACT READY`
 5. 采用一个按 operation 记录的 Skeleton Ledger，包含 Project、Group、starter 的固定 slot 状态；不得把一次 Skeleton 当成数据库原子事务。
 6. 输出成功对象的 Project、Group 和 starter canonical ID；不确定对象不冒充已验证对象，日志和 audit 不记录原始 ID。
 7. 首版只支持名称、Folder canonical ID、显式 Project type、Group/starter 名称和 idempotency key；不支持 note、日期、flag、estimate、Tag 或任意 metadata。
-8. 真实验证采用 S0→S0-R1→S1→S2→S3→S4→S5A→S5B→S6；不再引入 P3 Tool Evidence、Tunnel generation receipt、六 Tool counter 或 P5 runtime。
-9. 本修订已冻结 replay、response、Action Group 类型、gate、Ledger 顺序和未来批量 Action 的兼容边界；尚未授权任何 runtime 实现。
+8. 真实验证采用 S0→S0-R1→S0-R2→S1→S2→S3→S4→S5A→S5B→S6；不再引入 P3 Tool Evidence、Tunnel generation receipt、六 Tool counter 或 P5 runtime。
+9. S0-R2 已经冻结 Group 形成顺序、锁内最终 preflight、production candidate/Canary/publish 阶段边界，以及真实 Connector Canary 的人工与自动化职责。
+10. 本修订已关闭进入 S1 前的实施合同问题；尚未授权任何 runtime 实现。
 
 ## 2. Verified Repository State
 
@@ -77,8 +80,8 @@ Revision: `S0-R1 IMPLEMENTATION CONTRACT READY`
 | 层 | 文件/类型或函数 | 职责 | 生产可达 | 安全边界 | Skeleton 复用 |
 |---|---|---|---|---|---|
 | server | `src/server.ts` | 解析 profile、构造 MCP server、注入 instructions、连接 stdio | 是 | profile 隔离、无真实写入自动开启 | 保持不变 |
-| registration | `src/serverRegistration.ts` | registry、profile allowlist、Tool input/output schema 注册 | 是 | production surface | S6 增加独立注册项 |
-| instructions | `src/serverInstructions.ts` | 引导 AI 先读、精确 ID、单 Task、显式授权 | 是 | 不是强制安全边界 | S6 新增 Skeleton 指引 |
+| registration | `src/serverRegistration.ts` | registry、profile allowlist、Tool input/output schema 注册 | 是 | production surface | S5A 注册独立 Tool，gate 默认关闭 |
+| instructions | `src/serverInstructions.ts` | 引导 AI 先读、精确 ID、单 Task、显式授权 | 是 | 不是强制安全边界 | S5A 新增 Skeleton 指引 |
 | Tool adapter | `src/tools/definitions/createTask.ts` | strict schema、effective key、gates、服务选择、privacy-safe audit、MCP response | 是 | 请求级授权、gate、不得 fallback | 新 Tool 独立 adapter |
 | schema/canonicalizer | `src/domain/taskCreation/createParentTaskSchemas.ts`、`createTaskTagSchemas.ts`、`createTaskSchemas.ts`、对应 canonicalizer | 解析 V4、规范化、payload fingerprint | 是 | strict public contract、canonical identity | 复用原则，不直接共享 public schema |
 | destination | `src/domain/taskCreation/projectDestination.ts`、parent destination/facts reader | exact Project/ordinary Action Group 验证、active/ancestor/parent 关系 | 是 | 无模糊名、无 fallback、fresh read | 复用语义；Folder 需新 adapter |
@@ -138,7 +141,7 @@ Revision: `S0-R1 IMPLEMENTATION CONTRACT READY`
 
 建议：
 
-- **必须修改：** S0 不修改任何 runtime；S6 只新增独立 Tool registration/instructions。
+- **必须修改：** S0/S0-R1/S0-R2 不修改任何 runtime；S5A 才新增独立 Tool registration/instructions 和默认关闭的 Skeleton gate。
 - **建议修改：** 实施期间若测试证明 `CreateTaskLedger` 的 atomic file/lock 可抽取，做最小、带测试的 utility 提取；否则直接在 Skeleton Ledger 中复用同一低层模式。
 - **无需修改：** 当前 `create_task` runtime、public schema、JXA primitive 和 V4 verifier 不需预先重构。
 - **禁止加入：** “统一所有 mutation”的万能框架、Tree schema 合并、P3/P5 evidence runtime。
@@ -282,13 +285,16 @@ Schema/domain 只负责 trim 后非空、长度、Group 数量 1–5、请求内
 
 ## 9. Project Creation Semantics
 
-Project 创建是本阶段唯一真正新增的写入能力，必须与 Folder identity 分开验证：
+Project 创建是 Skeleton 唯一真正新增的对象类型，必须与 Folder identity 分开验证。对于全新 operation，锁外可做只读初筛，但决定是否写入的最后一次 Folder eligibility 和 exact same-folder Project name conflict 检查必须在 shared global mutation lock 内完成：
 
-1. 读取并解析请求给出的 canonical Folder ID；Folder 不存在、非 Folder、inactive/on hold、或祖先 dropped 时拒绝。
-2. 在该 Folder 内做 exact Project name conflict 检查；同名是冲突，不是幂等命中。
-3. 使用 canonical Folder ID 创建，不按 Folder 名称/path 模糊查找，不回退顶层，不按 Project 名称认领既有对象。
-4. 保存 operation-scoped creation receipt（至少 Project canonical ID、payload hash、阶段状态），立即 exact readback 验证名称、类型、status、Folder identity。
-5. Project 成功而后续 Group/starter 失败时保留 partial 状态，不删除、不盲目从头重试；相同 key 只能进入恢复/验证路径。
+1. strict schema parse、request canonicalization、payload fingerprint、Skeleton Ledger lookup 和 existing operation 处理先于同名检查。
+2. 全新 operation 获取 shared global mutation lock；锁内重新读取 canonical Folder ID 的 fresh facts。Folder 不存在、非 Folder、inactive/on hold 或祖先 dropped 时拒绝。
+3. 锁内重新检查该 Folder 的 canonicalized exact Project name conflict；任何可读取的 exact 同名 Project 均是全新 operation 冲突，不是幂等命中。
+4. 锁内 preflight 通过后才 reserve Skeleton Ledger，再使用 canonical Folder ID 创建；不按 Folder 名称/path 模糊查找，不回退顶层，不按 Project 名称认领既有对象。
+5. 保存 operation-scoped creation receipt（至少 Project canonical ID、payload hash、阶段状态），立即 exact readback 验证名称、类型、active status、Folder identity 和 Project type。
+6. Project 成功而后续 Group/starter 失败时保留 partial/uncertain 状态，不删除、不盲目从头重试；相同 key 只能进入恢复/验证路径。
+
+锁内 preflight 失败且尚未 reserve/write 时返回 `retrySafe = true`。已 verified 的同 key replay 不会进入新 operation 同名检查，因此不会被它自己创建的 Project 误拒绝。
 
 现有 upstream `addProject` 不能直接复用：它使用 name/path lookup、root fallback、shell AppleScript，并带有自动 Tag/日期等超出首版边界的能力。Skeleton 必须新建 canonical-ID、严格结果的 Project primitive。
 
@@ -300,12 +306,15 @@ Project 创建是本阶段唯一真正新增的写入能力，必须与 Folder i
 
 ```text
 operation: reserved | running | partial | verified | failed | uncertain
-slot: pending | written | verified | failed | uncertain
+project/starter slot: pending | written | verified | failed | uncertain
+group slot: pending | candidate_written | verified_as_group | failed | uncertain
 ```
 
-幂等检查顺序冻结为：strict schema parse → request canonicalization 与 payload fingerprint → 查询 Skeleton Ledger → 判断 idempotency key。只有全新 operation 才继续执行 Folder fresh facts → 同名 Project conflict preflight → reserve Ledger → 开始写入。不得在 Ledger lookup 之前执行同名 Project conflict 检查。
+幂等检查顺序冻结为：strict schema parse → request canonicalization 与 payload fingerprint → 查询 Skeleton Ledger → 判断 idempotency key。只有全新 operation 才继续：可选锁外只读初筛 → 获取 shared global mutation lock → 锁内 Folder fresh facts → 锁内 exact same-folder Project name conflict preflight → reserve Ledger → 开始写入。不得在 Ledger lookup 之前执行同名 Project conflict 检查，也不得依赖锁外旧 facts 决定写入。
 
-新 operation 的写入顺序为：reserve → Project written/verified → Group[i] written/verified → starter[i] written/verified → initial finalization verified。每次状态变更均使用 checksum、atomic temp+rename 和私有权限；可复用 `CreateTaskLedger` 的低层实现或抽取最小共享 utility。
+新 operation 的写入顺序为：reserve → Project written → Project verified → Group[i] `candidate_written` → starter[i] written → starter[i] verified → Group[i] `verified_as_group` → 全部 Groups 完成 → initial finalization verified。Group 候选 Task 写入后只允许验证 canonical Task ID、名称、目标 Project 和 Project 顶层 placement；此时它仍可以是普通 Task。只有 starter 写入并验证后，重新 exact-readback 该候选 Task，确认其已成为 Action Group、ancestry 正确且 execution type 为 `parallel`，才能标记 `verified_as_group`。`Group written` 不等于 `Group verified`。
+
+每次状态变更均使用 checksum、atomic temp+rename 和私有权限；可复用 `CreateTaskLedger` 的低层实现或抽取最小共享 utility。
 
 幂等规则：
 
@@ -319,7 +328,7 @@ slot: pending | written | verified | failed | uncertain
 
 ## 11. Locking and Concurrency
 
-Skeleton 必须与 `create_task` 共享当前 global mutation lock。锁范围覆盖一次完整 Skeleton operation（preflight 后的 Project、所有 Group/starter、最终 readback），而不是每个节点短暂释放；这样可以防止 Skeleton 与 create_task 写入交错，也防止两个 Skeleton 并发。
+Skeleton 必须与 `create_task` 共享当前 global mutation lock。锁范围覆盖决定写入的最终 preflight、reserve、Project、所有 Group/starter 和 final verification，而不是每个节点短暂释放。锁外初筛不可代替锁内 fresh facts/conflict 检查；这样既防止 Skeleton 与 `create_task` 写入交错，也使两个不同 key 的同 Folder/同名 Skeleton 中只有第一个能通过锁内 preflight。
 
 锁在 `finally` 释放；进程崩溃时由 Ledger 留下 running/uncertain 记录，下一次只能恢复或报告，不能凭 stale lock 推断没有写入。继续使用现有 stale lock 恢复规则，不引入分布式锁或新的 Project 锁系统。若未来需要 Project 级锁，必须由现场并发证据驱动，非 S0 目标。
 
@@ -327,17 +336,17 @@ Skeleton 必须与 `create_task` 共享当前 global mutation lock。锁范围�
 
 ### 12.1 节点级验证
 
-每次创建后立即 exact readback：类型为 Project/Action Group/Action，名称精确匹配，canonical parent 正确，Project/Folder 正确，Project type/status 正确；Skeleton-created Action Group 的执行类型必须为 `parallel`；没有 name/path fallback。
+每次创建后立即 exact readback，不以 primitive 回显代替读回，也没有 name/path fallback。Project 验证 canonical ID、名称、Folder、type 和 active status。Group 候选 Task 初次读回只验证 canonical ID、名称、Project 和顶层 placement，不要求其已经是 Action Group。starter 创建后验证 canonical ID、名称和 parent canonical ID，然后重读 Group 候选 Task，确认其已成为 Action Group、仍属于目标 Project、ancestry 正确且 execution type 为 `parallel`。
 
 ### 12.2 Initial finalization verification
 
-本次 Skeleton operation 结束时验证：Project 位于指定 Folder；所有声明的 Groups 已创建；所有声明的 starter Actions 已创建；每个 starter 属于对应 Group；本次 operation 没有创建未声明对象；即时结构符合固定 Skeleton definition。此时可以验证每个 Group 恰好包含本次指定的 starter。
+本次 Skeleton operation 结束时验证：Project 位于指定 Folder；所有声明的 Groups 已创建并为 `parallel` Action Groups；所有声明的 starter Actions 已创建；每个 starter 属于对应 Group；服务只 dispatch 固定 Skeleton definition 声明的 slots；Ledger 中不存在未声明 slot；initial finalization 的即时 readback 未观察到意外节点；即时结构符合固定 Skeleton definition。此时可以验证每个 Group 恰好包含本次指定的 starter，但不声称后端能绝对证明其他并发来源从未创建对象。
 
 ### 12.3 Verified replay verification
 
 相同 idempotency key、相同 payload 的已完成 operation 再次调用时，只验证 Ledger 中的 Project canonical identity 仍可读取、Ledger 中的 Groups 仍属于该 Project、Ledger 中的 starters 仍属于对应 Group，以及关键类型和 ancestry 未被破坏。Replay 不创建第二套 Project、Group 或 starter。
 
-Replay 必须允许 Group 后来增加其他 Actions、Project 后来增加其他合法内容，以及用户修改非 identity、非 ancestry 的普通 metadata。Skeleton Ledger 证明本 operation 创建过哪些对象，不拥有 Project 后续全部内容。
+Replay 必须允许 Group 后来增加其他 Actions、Project 后来增加其他合法内容，以及用户修改非 identity、非 ancestry 的普通 metadata。首次成功响应中的 `name` 为请求名称且已通过 exact readback；verified replay 中返回当前 exact-readback 名称并设 `operation.replayed = true`。后续改名不得触发旧名搜索、替代对象创建或自动失败；名称变化可作为非关键 metadata 变化返回或记录。Replay identity anchor 是 Ledger 中的 canonical ID 与 ancestry，不是名称。Skeleton Ledger 证明本 operation 创建过哪些对象，不拥有 Project 后续全部内容。
 
 ### 12.4 Order and result semantics
 
@@ -357,25 +366,30 @@ Instructions 只做 AI 行为引导：先分析需求、提出必要 1–5 Group
 
 以下是后续实施计划，S0 不修改这些 runtime 文件：
 
-| 文件 | 动作 | 职责 | 生产可达 | 复用来源 |
+| 文件 | 动作 | 职责 | 阶段/生产可达 | 复用来源 |
 |---|---|---|---|---|
-| `src/tools/definitions/createProjectSkeleton.ts` | 新建 | strict input/output、gate、service adapter、audit/response | S6 | create_task adapter 语义 |
-| `src/domain/projectSkeleton/createProjectSkeletonSchemas.ts` | 新建 | 固定输入/输出 schema | S6 | V4 strict schema 约定 |
-| `src/domain/projectSkeleton/createProjectSkeletonCanonicalizer.ts` | 新建 | trim、唯一性、fingerprint | S6 | V4 canonicalizer 语义 |
-| `src/domain/projectSkeleton/createProjectSkeletonService.ts` | 新建 | Project→Group→starter 顺序编排 | S6 | 新写；不复制 TreeService |
-| `src/domain/projectSkeleton/createProjectSkeletonLedger.ts` | 新建或最小抽取 | operation/slot 状态、checksum、replay | S6 | `CreateTaskLedger` 低层模式 |
-| `src/domain/projectSkeleton/projectSkeletonVerifier.ts` | 新建 | 节点级及最终固定结构验证 | S6 | V4 verifier 断言风格 |
-| `src/domain/projectSkeleton/*Errors.ts` | 新建 | partial/uncertain/domain error codes | S6 | `CreateTaskOperationError` 语义 |
-| `src/domain/folder/folderFactsAdapter.ts` | 新建 | canonical Folder facts/eligibility | S6 | existing facts/read adapter 语义 |
-| `src/tools/primitives/createProjectInFolder.ts` | 新建 | SafeJxaExecutor + strict Project result | S6 | SafeJxaExecutor 模式 |
-| `src/tools/primitives/createTaskInProject.ts` | 优先复用 | 在 Project 下创建普通 Task，作为 Group 候选 | S6 | 现有严格 Task primitive |
-| `src/tools/primitives/createTaskUnderParent.ts` | 优先复用 | 在 Group 候选下创建 starter；不调用完整 createTaskService | S6 | 现有严格 parent primitive |
-| `src/tools/primitives/readProjectSkeletonForVerification.ts` | 新建 | 固定结构 readback | S6 | `getTask`/Project reader |
-| `src/config/createProjectSkeletonFeatureFlag.ts` | 新建 | Skeleton kill switch；MAX_GROUPS/MAX_OBJECTS/parallel 为 domain 常量 | S6 | existing feature flags |
-| `src/serverRegistration.ts` | 修改 | S6 注册新 Tool | S6 | 当前 profile registry |
-| `src/serverInstructions.ts` | 修改 | S6 交互指引 | S6 | production instructions |
-| `src/**/__tests__/*` | 新建/扩展 | fake schema/domain/ledger/verifier/concurrency/contract tests | S1–S6 | 现有 test harness |
-| `docs/design/*`、`docs/runbooks/*` | 新建 | acceptance、Canary、恢复文档 | S0/S6 | 本报告与 V4 文档 |
+| `src/domain/folder/folderFacts.ts` | 新建 | canonical Folder facts 与 eligibility domain | S1，Skeleton 后续可达 | existing destination facts 语义 |
+| `src/domain/folder/folderFactsAdapter.ts` | 新建 | canonical Folder exact lookup、状态与 ancestor 校验 | S1，Skeleton 后续可达 | existing facts/read adapter 语义 |
+| `src/domain/folder/sameFolderProjectNameConflict.ts` | 新建或按仓库命名调整 | 指定 Folder 内 canonicalized exact Project name conflict | S1，Skeleton 后续锁内调用 | Project reader/mapper 语义 |
+| `src/tools/primitives/createProjectInFolder.ts` | 新建 | SafeJxaExecutor + strict Project result | S1，Skeleton 后续可达 | SafeJxaExecutor 模式 |
+| `src/tools/primitives/readCreatedProjectForVerification.ts` | 新建或复用既有 exact Project reader | canonical Project ID anchored readback | S1，Skeleton 后续可达 | `get_project` mapper/reader |
+| `src/domain/projectSkeleton/projectCreationVerifier.ts` | 新建 | Project ID/name/Folder/type/active status 核验 | S1，Skeleton 后续可达 | V4 verifier 断言风格 |
+| `src/domain/projectSkeleton/createProjectSkeletonSchemas.ts` | 新建 | 固定输入/输出 schema | S2–S4，S5A 注册 | V4 strict schema 约定 |
+| `src/domain/projectSkeleton/createProjectSkeletonCanonicalizer.ts` | 新建 | trim、唯一性、fingerprint | S2–S4，S5A 注册 | V4 canonicalizer 语义 |
+| `src/domain/projectSkeleton/createProjectSkeletonService.ts` | 新建 | 锁内 preflight；Project→candidate→starter→verified Group 编排 | S2–S4，S5A 注册 | 新写；不复制 TreeService |
+| `src/domain/projectSkeleton/createProjectSkeletonLedger.ts` | 新建或最小抽取 | operation/固定 slot 状态、checksum、replay | S2–S4，S5A 注册 | `CreateTaskLedger` 低层模式 |
+| `src/domain/projectSkeleton/projectSkeletonVerifier.ts` | 新建 | 节点级、initial finalization、verified replay | S2–S4，S5A 注册 | V4 verifier 断言风格 |
+| `src/domain/projectSkeleton/*Errors.ts` | 新建 | partial/uncertain/domain error codes | S2–S4，S5A 注册 | `CreateTaskOperationError` 语义 |
+| `src/tools/primitives/createTaskInProject.ts` | 优先复用 | 创建 Group 候选 Task；此时不宣称 Action Group verified | S2–S4 | 现有严格 Task primitive |
+| `src/tools/primitives/createTaskUnderParent.ts` | 优先复用 | 在候选 Task 下创建 starter；不调用完整 createTaskService | S2–S4 | 现有严格 parent primitive |
+| `src/tools/primitives/readProjectSkeletonForVerification.ts` | 新建 | 固定结构 readback | S2–S4 | `getTask`/Project reader |
+| `src/tools/definitions/createProjectSkeleton.ts` | 新建 | strict input/output、gate、service adapter、audit/response | S5A，gate 默认关闭 | create_task adapter 语义 |
+| `src/config/createProjectSkeletonFeatureFlag.ts` | 新建 | Skeleton kill switch | S5A，默认关闭 | existing feature flags |
+| `src/serverRegistration.ts` | 修改 | 注册 `create_project_skeleton` 并验证最终 Tool surface | S5A | 当前 profile registry |
+| `src/serverInstructions.ts` | 修改 | Skeleton 人机交互与 partial 指引 | S5A | production instructions |
+| `src/**/__tests__/*` | 新建/扩展 | fake schema/domain/ledger/verifier/concurrency/contract tests | S1–S5A | 现有 test harness |
+| `docs/PROJECT_STATUS.md`、README、ADR、runbook | 修改/新建 | production 状态、正式启用和发布文档 | S6 | 本报告与 V4 文档 |
+| 正式启用配置 | 修改 | 根据 S5B 结果开启已注册能力 | S6 | S5A 默认关闭 gate |
 
 除非现场测试证明严格结果存在不可解决的缺口，否则不新增 Group/starter 专用 primitive。SkeletonService 只复用 primitive、低层 mapper/readback 和自己的业务 Ledger/orchestration；不得调用完整 createTaskService，避免嵌套 Ledger、lock、audit 和 request orchestration。若需调整现有 primitive，必须保证 `create_task` 行为和 public contract 零变化。保持不变：`src/tools/definitions/createTask.ts`、`src/domain/taskCreation/**`、现有生产注册项。不得从 archive 直接复制专用 server、permit、binding、artifact 或 Canary harness。
 
@@ -391,7 +405,9 @@ Instructions 只做 AI 行为引导：先分析需求、提出必要 1–5 Group
 
 ### 15.3 Idempotency 与恢复
 
-覆盖首次成功、同 key 同 payload replay、同 key 不同 payload conflict、Project/Group/starter 各阶段 timeout、部分成功恢复、uncertain write、tombstone、不得从头重复创建。新增场景：Skeleton 创建成功 → 之后向 Group 添加第二个 Action → 相同 key replay → 识别原 Skeleton 已验证 → 不创建任何新对象 → 不因额外合法 Action 失败。恢复必须根据 operation Ledger 和 exact readback 决定，不按名称认领。
+覆盖首次成功、同 key 同 payload replay、同 key 不同 payload conflict、Project/Group/starter 各阶段 timeout、部分成功恢复、uncertain write、tombstone、不得从头重复创建。新增场景：Skeleton 创建成功 → 之后向 Group 添加第二个 Action → 相同 key replay → 识别原 Skeleton 已验证 → 不创建任何新对象 → 不因额外合法 Action 失败。用户后续重命名 Project/Group/starter 后，同 key replay 以 Ledger canonical IDs 和 ancestry 读回当前名称，不按旧名称搜索、不创建替代对象。恢复必须根据 operation Ledger 和 exact readback 决定，不按名称认领。
+
+必须覆盖 Group 候选 Task 已写入但 starter 失败：Group slot 只能是 `candidate_written`/failed/uncertain，不能标记 `verified_as_group`；operation 进入 partial 或 uncertain；同 key 恢复从该 slot 继续并复用候选 canonical ID，不得创建第二个 Group 候选。
 
 Replay 验证只检查 Ledger 中的 Project/Group/starter identity、类型和 ancestry，不要求 Project 等于初始快照；初次 finalization 才检查本 operation 的即时固定结构。
 
@@ -401,11 +417,13 @@ Primitive compatibility 测试验证现有 `createTaskInProject` 和 `createTask
 
 覆盖 Skeleton vs Skeleton、Skeleton vs create_task、正常/异常锁释放、进程异常退出/stale lock；verifier 覆盖正确结构、错误 Folder、缺失/额外 Group、错误 parent、错误顺序、缺失/额外 starter、同名干扰节点。
 
+必须覆盖两个不同 key 同时请求同 Folder、同 canonicalized Project name：两者锁外都可观察到不存在，但第一个取得 global lock 后完成锁内 fresh preflight 和创建，第二个随后在锁内 fresh conflict 检查失败，最终只创建一个 Project。验证锁内 preflight 失败发生在 reserve/write 前并返回 `retrySafe = true`。
+
 未来所有 mutation 的兼容目标是共享 global lock；S1 只实现和测试已有调用者 Skeleton vs create_task、Skeleton vs Skeleton，不为尚不存在的 batch Tool 创建测试 runtime。
 
 ### 15.5 Registration contract
 
-实施完成后确认 production surface 恰为五个 Read Tools、`create_task`、`create_project_skeleton`，Resources/Prompts 仍 absent。S0 不修改 registration，只写契约测试计划。
+实施完成后确认 production surface 恰为五个 Read Tools、`create_task`、`create_project_skeleton`，Resources/Prompts 仍 absent。S0/S0-R1/S0-R2 不修改 registration；S5A 才修改 registration 并运行精确集合契约测试。
 
 ## 16. Canary and Rollout Plan
 
@@ -414,16 +432,26 @@ Primitive compatibility 测试验证现有 `createTaskInProject` 和 `createTask
 | 阶段 | 范围 | 证据/门槛 |
 |---|---|---|
 | S0 | 本设计冻结 | 本报告、静态核验、无 runtime 变更 |
-| S0-R1 | replay、response、gate、Group type、batch compatibility 修订冻结 | 可直接作为 S1 implementation contract；仍无 runtime 变更 |
+| S0-R1 | replay、response、gate、Group type、batch compatibility 修订冻结 | 设计语义收敛；无 runtime 变更 |
+| S0-R2 | Group 形成顺序、锁内 preflight、rollout/Canary 职责最终冻结 | `READY FOR S1`；无 runtime 变更 |
 | S1 | Project primitive、Folder facts、fake tests | strict result、canonical Folder、无 fallback |
 | S2 | 1 Project + 1 Group + 1 starter，本地 fake E2E | Ledger/readback/recovery 基线 |
 | S3 | 2 Groups × 1 starter，本地 E2E | 固定拓扑、顺序与 partial 证据 |
 | S4 | 1–5 Groups 容量、recovery、并发 | max 11、无重复、锁释放 |
-| S5A | production candidate 集成 | 注册 create_project_skeleton；feature gate 默认关闭；正式 server/runtime；正式候选 artifact；不执行真实写入 |
-| S5B | 独立真实 Canary | 与未来生产相同的正式 runtime；单独授权、临时启用 Skeleton gate、一次明确调用、exact readback、Ledger/audit、用户确认、无自动 retry |
-| S6 | 正式启用、文档和发布 | production Tool surface、kill switch、回滚/恢复说明 |
+| S5A | Production Candidate Integration | 修改 `serverRegistration.ts`/`serverInstructions.ts`；注册 `create_project_skeleton`；Skeleton gate 默认关闭；构建正式 production candidate runtime/artifact；验证最终 Tool surface；不执行真实写入 |
+| S5B | Real Canary | 使用 S5A 构建的同一正式 runtime；单独授权下启用 gate；唯一一次真实请求；exact readback、Ledger/audit、用户现场结构确认；无自动 retry |
+| S6 | Enable and Publish | 根据 S5B 结果决定正式启用；更新 PROJECT_STATUS、README、ADR、runbook；发布代码和文档；不重新实现或注册 Tool |
 
-S5B 必须在获明确授权后实时核验生产状态，并使用与未来生产相同的正式 server/runtime；不连接 Tunnel、不读 Keychain、不采用六 Tool counter、Tunnel-generation receipt、HMAC fingerprint 或 receipt hash chain。部分完成先报告并按 Ledger 恢复；不得盲目重试。可在 S5B 失败时恢复 V4 或保持新 gate 关闭，正式启用需用户确认。
+S5A 负责让 Tool 在最终正式 runtime 中注册但保持 gate 默认关闭；S5B 只在单独授权下验证 S5A 构建的同一套 runtime；S6 只负责基于 Canary 结果正式启用、更新生产文档和发布，不再次实现、注册或重写 Tool。
+
+S5B 的人工与自动化职责冻结如下：
+
+- **Codex 允许：** 构建与启动已批准的后端 runtime；读取非秘密服务状态和后端日志；读取本次 Canary 的 Ledger/audit 结果；执行后端验证脚本；在用户明确授权范围内恢复 gate 或 runtime。
+- **Codex 禁止：** 自动操作 ChatGPT、浏览器或 iPhone；自动刷新 Connector；自动提交 ChatGPT 消息；读取、导出或打印 Keychain secret；修改 Tunnel 配置；创建新 Tunnel；扩大 mutation 授权；自动重试真实 Canary。
+- **用户人工执行：** 按 runbook 启动或确认正式 Tunnel 路径；手工刷新 Connector/App；建立标准 Chat；手工附加 App；手工提交冻结的唯一 Canary 请求；人工确认 OmniFocus 最终结构。
+- **后端 runtime：** 可以使用运行所必需的受限配置，但不得输出 Keychain secret，也不得把 secret 写入日志、Ledger 或报告。
+
+“不读取 Keychain”指 Codex 不得读取、导出或展示 secret，不代表正式 runtime 不能通过已批准的受限机制取得运行所需凭证。真实请求如何到达正式 runtime 必须在 runbook 中可解释，但不恢复 P3 receipt 体系，也不再要求客户端 Tool 调用次数取证。部分完成先报告并按 Ledger 恢复，不得盲目重试；S5B 失败时可在授权范围内恢复 runtime/gate 或保持新 gate 关闭。
 
 ## 17. Retention / Reuse / Reimplementation Map
 
@@ -444,24 +472,28 @@ S5B 必须在获明确授权后实时核验生产状态，并使用与未来生�
 | 风险 | 缓解 |
 |---|---|
 | Project 创建成功、后续节点失败 | operation Ledger、partial response、exact readback、停止盲重试 |
+| Group 候选写入但 starter 失败 | `candidate_written` 与 `verified_as_group` 分离；同 key 从原 slot 恢复，不创建第二候选 |
 | Folder canonical ID stale | 写前 fresh facts、active/ancestor 检查、无 fallback |
-| 同名 Project 干扰 | exact target-folder conflict；同名不视为幂等 |
+| 同名 Project 干扰 | Ledger lookup 先于冲突检查；全新 operation 在 global lock 内 fresh exact target-folder conflict；同名不视为幂等 |
 | starter 语义空泛 | AI Instructions、用户确认和后续人工维护；不把内容质量升级为 identity/placement 安全门禁 |
-| 并发交错 | 复用 shared global mutation lock |
+| 并发交错与 TOCTOU | 复用 shared global mutation lock；决定写入的 final Folder/conflict preflight 在锁内重做 |
 | 旧 Tree 复杂度回流 | 独立 service、固定 slots、明确 DO_NOT_IMPLEMENT 清单 |
 | 输出泄露隐私 | canonical IDs 仅 structured response；audit/log hash-only |
-| OmniFocus API/JXA 行为差异 | S1 fake primitive、S2–S4 local E2E、每节点和最终 readback；replay 只验证 Ledger identity/ancestry，避免把后续 Action 误判为异常；未来 batch 需求通过独立 `create_tasks` 边界和 Ledger-first lookup 控制，不扩张 Skeleton |
+| Skeleton replay 把后续 Actions 或改名误判为异常 | 分离 initial finalization 与 verified replay；replay 以 Ledger canonical ID/ancestry 为 anchor 并返回当前名称 |
+| 同名 Project 使成功 replay 失败 | Ledger lookup 和 existing-operation 分流先于新 operation conflict preflight |
+| OmniFocus API/JXA 行为差异 | S1 fake primitive、S2–S4 local E2E、每节点和最终 readback；未来 batch 需求通过独立 `create_tasks` 边界控制，不扩张 Skeleton |
 
 ## 19. Open Decisions
 
-以下两项只能通过 S1–S3 的实现证据决定；其余设计默认值已冻结：
+只保留一个需要实现证据的业务开放决策：
 
 1. OmniFocus primitive/readback 是否能稳定证明 sibling order；若不能，S1–S3 必须冻结为明确“不承诺顺序”。
-2. 第二个真实调用者出现后，是否能通过抽取 `VerifiedTaskWrite` utility 减少重复；未出现前不抽取。
+
+`VerifiedTaskWrite` 是否抽取不再是业务开放决策。实施期遵循 two-real-callers rule：没有第二个真实生产调用者时不抽取；出现第二个真实调用者且测试证明能减少重复时，才做最小 utility 抽取。
 
 ## 20. Final Recommendation
 
-实施顺序应是 S1→S4 的 fake/local evidence，之后是 S5A production candidate 集成，再申请一次独立 S5B 真实 Canary，最后 S6 正式启用、文档和发布。S0-R1 不修改 `create_task`，不修改 Schema，不实现 Project primitive，不恢复任何 P3/P5 runtime。
+实施顺序应是 S1→S4 的 fake/local evidence，之后是 S5A Production Candidate Integration，再申请一次独立 S5B Real Canary，最后 S6 Enable and Publish。S0-R2 不修改 `create_task`，不修改 Schema，不实现 Project primitive，不恢复任何 P3/P5 runtime；它只是 S1 的最终实施合同。
 
 最终生产最小 Tool surface：
 
@@ -477,7 +509,7 @@ create_project_skeleton
 
 Resources 和 Prompts 保持 absent。后续普通 Action 扩展一律回到现有 `create_task`；Skeleton 不是通用 Tree engine，也不是完整项目拆解器。
 
-### S0 安全确认
+### S0-R2 安全确认
 
 - `src/**` 未修改
 - `package.json`、`package-lock.json` 未修改
@@ -519,13 +551,24 @@ Skeleton、`create_task` 和未来 `create_tasks` 可以共享单Action写入 pr
 type VerifiedTaskWrite = {
   taskId: string;
   name: string;
-  projectId: string;
-  parentTaskId?: string;
+  destination:
+    | {
+        kind: "inbox";
+      }
+    | {
+        kind: "project";
+        projectId: string;
+      }
+    | {
+        kind: "parent";
+        projectId: string;
+        parentTaskId: string;
+      };
   verified: true;
 };
 ```
 
-不确定结果必须与成功类型分离，例如 `mayHaveWritten: true`、`retrySafe: false` 和可选 candidateTaskId；这些只是未来内部设计方向，不要求 S1 立即抽取公共类型。
+不确定结果必须与成功类型分离，例如 `mayHaveWritten: true`、`retrySafe: false` 和可选 candidateTaskId；这些只是未来内部设计方向。S1 不抽取该公共类型，实施期严格遵循 two-real-callers rule。
 
 ### 21.3 Must remain independent
 
