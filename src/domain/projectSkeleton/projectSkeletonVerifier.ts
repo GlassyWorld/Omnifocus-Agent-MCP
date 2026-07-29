@@ -1,6 +1,7 @@
 import type { TaskView } from "../task/taskTypes.js";
 import type { CreatedTaskVerificationReadResult } from "../../tools/primitives/readCreatedTaskForVerification.js";
 import type { CreatedProjectVerificationReadResult } from "../../tools/primitives/readCreatedProjectForVerification.js";
+import { MAX_SKELETON_GROUPS } from "./createProjectSkeletonSchemas.js";
 
 export type SkeletonVerificationFailure = {
   success: false;
@@ -83,7 +84,9 @@ export function verifyInitialSkeletonFinalization(input: {
   projectReadback: CreatedProjectVerificationReadResult;
   groups: SkeletonGroupVerificationInput[];
 }): { success: true } | SkeletonVerificationFailure {
-  if (input.groups.length < 1 || input.groups.length > 2) return failure("unexpected_structure");
+  if (input.groups.length < 1 || input.groups.length > MAX_SKELETON_GROUPS) {
+    return failure("unexpected_structure");
+  }
   if (!input.projectReadback.success) return failure("readback_failed");
   const project = input.projectReadback.value.project;
   if (project.id !== input.projectId) return failure("wrong_identity");
@@ -132,7 +135,9 @@ export function verifySkeletonReplay(input: {
   if (project.id !== input.projectId) return failure("wrong_identity");
   if (project.folder?.id !== input.folderId) return failure("wrong_folder");
   if (project.kind !== "standard") return failure("wrong_object_type");
-  if (input.groups.length < 1 || input.groups.length > 2) return failure("unexpected_structure");
+  if (input.groups.length < 1 || input.groups.length > MAX_SKELETON_GROUPS) {
+    return failure("unexpected_structure");
+  }
 
   const siblingPositions = input.groups.map(group => project.tasks.directIds.indexOf(group.groupId));
   if (siblingPositions.some(position => position < 0)) return failure("wrong_project");

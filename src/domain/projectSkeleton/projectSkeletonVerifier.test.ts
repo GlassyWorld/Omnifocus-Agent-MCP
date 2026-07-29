@@ -128,6 +128,42 @@ describe("fixed Skeleton verification modes", () => {
     })).toEqual({ success: false, code: "unexpected_structure" });
   });
 
+  it("verifies every declared sibling position at the final five-Group capacity", () => {
+    const declaredGroups = Array.from({ length: 5 }, (_, index) => declared(index));
+    const directIds = declaredGroups.map(item => item.groupId);
+    const allIds = declaredGroups.flatMap(item => [item.groupId, item.starterTaskId]);
+    const exact = project({
+      tasks: { ...project().tasks, directIds, allIds, total: allIds.length },
+    });
+    expect(verifyInitialSkeletonFinalization({
+      projectId: "project-1",
+      folderId: "folder-1",
+      projectType: "parallel",
+      projectReadback: projectRead(exact),
+      groups: declaredGroups,
+    })).toEqual({ success: true });
+    expect(verifyInitialSkeletonFinalization({
+      projectId: "project-1",
+      folderId: "folder-1",
+      projectType: "parallel",
+      projectReadback: projectRead({
+        ...exact,
+        tasks: { ...exact.tasks, directIds: ["group-1", "group-3", "group-2", "group-4", "group-5"] },
+      }),
+      groups: declaredGroups,
+    })).toEqual({ success: false, code: "wrong_sibling_order" });
+
+    const replayDirectIds = ["extra-a", "group-1", "group-2", "extra-b", "group-3", "group-4", "group-5", "extra-c"];
+    expect(verifySkeletonReplay({
+      projectId: "project-1",
+      folderId: "folder-1",
+      projectReadback: projectRead(project({
+        tasks: { ...project().tasks, directIds: replayDirectIds, allIds: [...allIds, "extra-a", "extra-b", "extra-c"], total: 13 },
+      })),
+      groups: declaredGroups,
+    }).success).toBe(true);
+  });
+
   it("allows replay renames, extra Actions, and extra siblings while preserving relative order", () => {
     const replayProject = project({
       name: "Renamed Project",

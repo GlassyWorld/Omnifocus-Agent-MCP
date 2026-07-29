@@ -66,15 +66,6 @@ export class ProjectSkeletonService {
     if (!parsed.success) {
       return skeletonFailure("invalid_arguments", "The Skeleton request does not match the strict contract.", false, true);
     }
-    if (parsed.data.groups.length > 2) {
-      return skeletonFailure(
-        "s3_scope_supports_at_most_two_groups",
-        "S3 supports one or two Action Groups; capacity up to five begins in S4.",
-        false,
-        true,
-      );
-    }
-
     const payload = canonicalizeProjectSkeletonInput(parsed.data);
     const payloadHash = fingerprintProjectSkeletonPayload(payload);
     const keyHash = hashProjectSkeletonIdempotencyKey(parsed.data.idempotencyKey);

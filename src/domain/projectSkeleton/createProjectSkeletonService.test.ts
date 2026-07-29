@@ -22,6 +22,9 @@ afterEach(async () => {
 const groups = [
   { name: "Plan", starterAction: { name: "Start" } },
   { name: "Build", starterAction: { name: "Open editor" } },
+  { name: "Review", starterAction: { name: "Read the draft" } },
+  { name: "Publish", starterAction: { name: "Prepare release notes" } },
+  { name: "Follow up", starterAction: { name: "Schedule the review" } },
 ];
 
 const oneGroupInput = {
@@ -32,7 +35,8 @@ const oneGroupInput = {
   idempotencyKey: "11111111-1111-4111-8111-111111111111",
 };
 
-const twoGroupInput = { ...oneGroupInput, groups };
+const twoGroupInput = { ...oneGroupInput, groups: groups.slice(0, 2) };
+const fiveGroupInput = { ...oneGroupInput, groups };
 
 type GroupModel = {
   name: string;
@@ -57,6 +61,7 @@ type HarnessOptions = {
   groupThrowsAt?: number;
   starterFailsOnceAt?: number;
   starterThrowsAt?: number;
+  finalProjectReadFailsOnce?: boolean;
 };
 
 async function harness(options: HarnessOptions = {}) {
@@ -65,8 +70,9 @@ async function harness(options: HarnessOptions = {}) {
   const ledger = new ProjectSkeletonLedger({ stateDirectory: root });
   const events: string[] = [];
   let insideLock = false;
-  const groupAttempts = [0, 0];
-  const starterAttempts = [0, 0];
+  const groupAttempts = Array.from({ length: groups.length }, () => 0);
+  const starterAttempts = Array.from({ length: groups.length }, () => 0);
+  let projectReadAttempts = 0;
   const model: Model = {
     projectName: "Project",
     projectType: "parallel",
@@ -136,15 +142,27 @@ async function harness(options: HarnessOptions = {}) {
       expect(insideLock).toBe(true);
       return { success: true as const, facts: { id: folderId, name: "Folder", status: "Active" as const, active: true as const, ancestorDropped: false as const } };
     }),
-    readProjectNameConflict: vi.fn(async () => {
+    readProjectNameConflict: vi.fn(async request => {
       events.push("project_conflict");
       expect(insideLock).toBe(true);
-      return { success: true as const, conflict: false, matchingCount: 0, canonicalName: "Project" };
+      const conflict = model.projectExists && model.projectName.trim() === request.projectName.trim();
+      return {
+        success: true as const,
+        conflict,
+        matchingCount: conflict ? 1 : 0,
+        canonicalName: request.projectName.trim(),
+      };
     }),
     createProject,
-    readProject: vi.fn(async () => model.projectExists
-      ? projectRead(model)
-      : { success: false as const, reason: "not_found" as const, projectExists: false }),
+    readProject: vi.fn(async () => {
+      projectReadAttempts += 1;
+      if (options.finalProjectReadFailsOnce && projectReadAttempts === 2) {
+        return { success: false as const, reason: "reader_error" as const, projectExists: true };
+      }
+      return model.projectExists
+        ? projectRead(model)
+        : { success: false as const, reason: "not_found" as const, projectExists: false };
+    }),
     createTaskInProject: createGroup,
     createStarterUnderCandidate: createStarter,
     readTask: vi.fn(async taskId => taskRead(model, taskId)),
@@ -155,7 +173,7 @@ async function harness(options: HarnessOptions = {}) {
   };
 }
 
-describe("S3 one-or-two-Group ProjectSkeletonService fake E2E", () => {
+describe("S4 fixed one-to-five-Group ProjectSkeletonService fake E2E", () => {
   it("preserves the S2 one-Group success path", async () => {
     const h = await harness();
     const result = await h.service.execute(oneGroupInput);
@@ -201,6 +219,37 @@ describe("S3 one-or-two-Group ProjectSkeletonService fake E2E", () => {
     });
   });
 
+  it("creates the final five-Group capacity strictly serially and returns eleven verified objects", async () => {
+    const h = await harness();
+    const result = await h.service.execute(fiveGroupInput);
+    expect(result.success).toBe(true);
+    if (!result.success) throw new Error("expected five-Group success");
+    expect(result.groups).toEqual(groups.map((group, index) => ({
+      index,
+      id: `group-${index + 1}`,
+      name: group.name,
+      verified: true,
+      starterAction: {
+        id: `starter-${index + 1}`,
+        name: group.starterAction.name,
+        verified: true,
+      },
+    })));
+    expect(1 + result.groups.length * 2).toBe(11);
+    expect(h.events).toEqual([
+      "lock_acquired", "folder_facts", "project_conflict", "create_project",
+      ...groups.flatMap((_, index) => [`create_group_${index}`, `create_starter_${index}`]),
+      "lock_released",
+    ]);
+    expect(h.groupAttempts).toEqual([1, 1, 1, 1, 1]);
+    expect(h.starterAttempts).toEqual([1, 1, 1, 1, 1]);
+    const record = await h.ledger.read(hashProjectSkeletonIdempotencyKey(fiveGroupInput.idempotencyKey));
+    expect(record?.state).toBe("verified");
+    expect(record?.groups.map(slot => ({ index: slot.index, state: slot.state }))).toEqual(
+      groups.map((_, index) => ({ index, state: "verified_as_group" })),
+    );
+  });
+
   it("supports a sequential Project while both Action Groups remain parallel", async () => {
     const h = await harness();
     const result = await h.service.execute({ ...twoGroupInput, projectType: "sequential" });
@@ -211,20 +260,24 @@ describe("S3 one-or-two-Group ProjectSkeletonService fake E2E", () => {
     }
   });
 
-  it("rejects 3-5 Groups without writes while strict schema still rejects 0 and 6", async () => {
-    const h = await harness();
-    for (const count of [3, 4, 5]) {
+  it("accepts every fixed capacity from 1-5 and rejects 0 or 6", async () => {
+    for (const count of [1, 2, 3, 4, 5]) {
+      const h = await harness();
       const result = await h.service.execute({
-        ...twoGroupInput,
-        groups: Array.from({ length: count }, (_, index) => ({ name: `Group ${index}`, starterAction: { name: `Start ${index}` } })),
+        ...fiveGroupInput,
+        groups: groups.slice(0, count),
         idempotencyKey: `11111111-1111-4111-8111-11111111111${count}`,
       });
-      expect(result).toMatchObject({ success: false, code: "s3_scope_supports_at_most_two_groups", mayHaveWritten: false, retrySafe: true });
+      expect(result).toMatchObject({ success: true, groups: groups.slice(0, count).map((_, index) => ({ index })) });
+      expect(h.createProject).toHaveBeenCalledTimes(1);
+      expect(h.createGroup).toHaveBeenCalledTimes(count);
+      expect(h.createStarter).toHaveBeenCalledTimes(count);
     }
-    expect(await h.service.execute({ ...twoGroupInput, groups: [] })).toMatchObject({ success: false, code: "invalid_arguments" });
+    const h = await harness();
+    expect(await h.service.execute({ ...fiveGroupInput, groups: [] })).toMatchObject({ success: false, code: "invalid_arguments" });
     expect(await h.service.execute({
-      ...twoGroupInput,
-      groups: Array.from({ length: 6 }, (_, index) => ({ name: `Group ${index}`, starterAction: { name: `Start ${index}` } })),
+      ...fiveGroupInput,
+      groups: [...groups, { name: "Overflow", starterAction: { name: "Do not dispatch" } }],
     })).toMatchObject({ success: false, code: "invalid_arguments" });
     expect(h.events).toEqual([]);
   });
@@ -239,8 +292,8 @@ describe("S3 one-or-two-Group ProjectSkeletonService fake E2E", () => {
     const recovered = await h.service.execute(twoGroupInput);
     expect(recovered).toMatchObject({ success: true, operation: { replayed: false } });
     expect(h.createProject).toHaveBeenCalledTimes(1);
-    expect(h.groupAttempts).toEqual([1, 2]);
-    expect(h.starterAttempts).toEqual([1, 1]);
+    expect(h.groupAttempts.slice(0, 2)).toEqual([1, 2]);
+    expect(h.starterAttempts.slice(0, 2)).toEqual([1, 1]);
   });
 
   it("marks an uncertain Group 1 candidate and never blindly redispatches it", async () => {
@@ -251,8 +304,8 @@ describe("S3 one-or-two-Group ProjectSkeletonService fake E2E", () => {
       progress: { groups: [{ index: 0, id: "group-1" }] },
     });
     expect(await h.service.execute(twoGroupInput)).toMatchObject({ success: false, code: "outcome_uncertain" });
-    expect(h.groupAttempts).toEqual([1, 1]);
-    expect(h.starterAttempts).toEqual([1, 0]);
+    expect(h.groupAttempts.slice(0, 2)).toEqual([1, 1]);
+    expect(h.starterAttempts.slice(0, 2)).toEqual([1, 0]);
   });
 
   it("retains Group 1 candidate after starter prewrite failure and resumes only that starter", async () => {
@@ -265,8 +318,8 @@ describe("S3 one-or-two-Group ProjectSkeletonService fake E2E", () => {
       starter: { state: "failed", dispatchStarted: false },
     });
     expect((await h.service.execute(twoGroupInput)).success).toBe(true);
-    expect(h.groupAttempts).toEqual([1, 1]);
-    expect(h.starterAttempts).toEqual([1, 2]);
+    expect(h.groupAttempts.slice(0, 2)).toEqual([1, 1]);
+    expect(h.starterAttempts.slice(0, 2)).toEqual([1, 2]);
     record = await h.ledger.read(hashProjectSkeletonIdempotencyKey(twoGroupInput.idempotencyKey));
     expect(record?.groups[1]?.state).toBe("verified_as_group");
   });
@@ -277,55 +330,161 @@ describe("S3 one-or-two-Group ProjectSkeletonService fake E2E", () => {
       success: false, code: "outcome_uncertain", progress: { groups: [{ index: 0 }] },
     });
     expect(await h.service.execute(twoGroupInput)).toMatchObject({ success: false, code: "outcome_uncertain" });
-    expect(h.groupAttempts).toEqual([1, 1]);
-    expect(h.starterAttempts).toEqual([1, 1]);
+    expect(h.groupAttempts.slice(0, 2)).toEqual([1, 1]);
+    expect(h.starterAttempts.slice(0, 2)).toEqual([1, 1]);
     const record = await h.ledger.read(hashProjectSkeletonIdempotencyKey(twoGroupInput.idempotencyKey));
     expect(record?.groups[1]).toMatchObject({ state: "candidate_written", starter: { state: "uncertain", dispatchStarted: true } });
+  });
+
+  it("recovers a deterministic middle candidate failure without rebuilding verified predecessors", async () => {
+    const h = await harness({ groupFailsOnceAt: 2 });
+    const partial = await h.service.execute(fiveGroupInput);
+    expect(partial).toMatchObject({
+      success: false,
+      code: "partial_success",
+      progress: { groups: [{ index: 0 }, { index: 1 }] },
+    });
+    expect(h.groupAttempts).toEqual([1, 1, 1, 0, 0]);
+    expect(h.starterAttempts).toEqual([1, 1, 0, 0, 0]);
+
+    expect(await h.service.execute(fiveGroupInput)).toMatchObject({ success: true, operation: { replayed: false } });
+    expect(h.createProject).toHaveBeenCalledTimes(1);
+    expect(h.groupAttempts).toEqual([1, 1, 2, 1, 1]);
+    expect(h.starterAttempts).toEqual([1, 1, 1, 1, 1]);
+  });
+
+  it("stops at an uncertain middle candidate, releases the lock, and never crosses or redispatches it", async () => {
+    const h = await harness({ groupThrowsAt: 2 });
+    expect(await h.service.execute(fiveGroupInput)).toMatchObject({
+      success: false,
+      code: "outcome_uncertain",
+      progress: { groups: [{ index: 0 }, { index: 1 }] },
+    });
+    expect(h.events.at(-1)).toBe("lock_released");
+    expect(await h.service.execute(fiveGroupInput)).toMatchObject({ success: false, code: "outcome_uncertain" });
+    expect(h.groupAttempts).toEqual([1, 1, 1, 0, 0]);
+    expect(h.starterAttempts).toEqual([1, 1, 0, 0, 0]);
+  });
+
+  it("recovers a deterministic middle starter failure without rebuilding its candidate", async () => {
+    const h = await harness({ starterFailsOnceAt: 2 });
+    expect(await h.service.execute(fiveGroupInput)).toMatchObject({
+      success: false,
+      code: "partial_success",
+      progress: { groups: [{ index: 0 }, { index: 1 }] },
+    });
+    let record = await h.ledger.read(hashProjectSkeletonIdempotencyKey(fiveGroupInput.idempotencyKey));
+    expect(record?.groups[2]).toMatchObject({
+      state: "candidate_written",
+      candidateTaskId: "group-3",
+      candidateVerified: true,
+      starter: { state: "failed", dispatchStarted: false },
+    });
+    expect(h.groupAttempts).toEqual([1, 1, 1, 0, 0]);
+    expect(h.starterAttempts).toEqual([1, 1, 1, 0, 0]);
+
+    expect((await h.service.execute(fiveGroupInput)).success).toBe(true);
+    expect(h.groupAttempts).toEqual([1, 1, 1, 1, 1]);
+    expect(h.starterAttempts).toEqual([1, 1, 2, 1, 1]);
+    record = await h.ledger.read(hashProjectSkeletonIdempotencyKey(fiveGroupInput.idempotencyKey));
+    expect(record?.groups[2]?.state).toBe("verified_as_group");
+  });
+
+  it("stops at an uncertain middle starter without executing later Groups", async () => {
+    const h = await harness({ starterThrowsAt: 2 });
+    expect(await h.service.execute(fiveGroupInput)).toMatchObject({
+      success: false,
+      code: "outcome_uncertain",
+      progress: { groups: [{ index: 0 }, { index: 1 }] },
+    });
+    expect(await h.service.execute(fiveGroupInput)).toMatchObject({ success: false, code: "outcome_uncertain" });
+    expect(h.groupAttempts).toEqual([1, 1, 1, 0, 0]);
+    expect(h.starterAttempts).toEqual([1, 1, 1, 0, 0]);
+  });
+
+  it("retains four verified Groups when the final candidate fails", async () => {
+    const h = await harness({ groupFailsOnceAt: 4 });
+    expect(await h.service.execute(fiveGroupInput)).toMatchObject({
+      success: false,
+      code: "partial_success",
+      progress: { groups: [{ index: 0 }, { index: 1 }, { index: 2 }, { index: 3 }] },
+    });
+    expect(h.groupAttempts).toEqual([1, 1, 1, 1, 1]);
+    expect(h.starterAttempts).toEqual([1, 1, 1, 1, 0]);
+    expect((await h.service.execute(fiveGroupInput)).success).toBe(true);
+    expect(h.groupAttempts).toEqual([1, 1, 1, 1, 2]);
+    expect(h.starterAttempts).toEqual([1, 1, 1, 1, 1]);
+  });
+
+  it("retries finalization without writes after a one-time final Project readback failure", async () => {
+    const h = await harness({ finalProjectReadFailsOnce: true });
+    const first = await h.service.execute(fiveGroupInput);
+    expect(first).toMatchObject({
+      success: false,
+      code: "verification_failed",
+      mayHaveWritten: true,
+      retrySafe: false,
+      progress: { groups: groups.map((_, index) => ({ index })) },
+    });
+    const partialRecord = await h.ledger.read(hashProjectSkeletonIdempotencyKey(fiveGroupInput.idempotencyKey));
+    expect(partialRecord).toMatchObject({
+      state: "partial",
+      resultCode: "initial_finalization.readback_failed",
+      groups: groups.map((_, index) => ({ index, state: "verified_as_group" })),
+    });
+    expect(await h.service.execute(fiveGroupInput)).toMatchObject({ success: true, operation: { replayed: false } });
+    expect(h.createProject).toHaveBeenCalledTimes(1);
+    expect(h.groupAttempts).toEqual([1, 1, 1, 1, 1]);
+    expect(h.starterAttempts).toEqual([1, 1, 1, 1, 1]);
   });
 
   it("keeps all verified evidence but never reports success when sibling order mismatches", async () => {
     const h = await harness();
     h.model.reverseGroupOrder = true;
-    const result = await h.service.execute(twoGroupInput);
+    const result = await h.service.execute(fiveGroupInput);
     expect(result).toMatchObject({ success: false, code: "verification_failed", mayHaveWritten: true, retrySafe: false });
-    expect(result.success || result.progress?.groups).toHaveLength(2);
-    expect(await h.service.execute(twoGroupInput)).toMatchObject({ success: false, code: "verification_failed" });
-    expect(h.groupAttempts).toEqual([1, 1]);
-    expect(h.starterAttempts).toEqual([1, 1]);
+    expect(result.success || result.progress?.groups).toHaveLength(5);
+    expect(await h.service.execute(fiveGroupInput)).toMatchObject({ success: false, code: "verification_failed" });
+    expect(h.groupAttempts).toEqual([1, 1, 1, 1, 1]);
+    expect(h.starterAttempts).toEqual([1, 1, 1, 1, 1]);
   });
 
   it("verified replay uses canonical IDs, permits later content and renames, and produces no writes", async () => {
     const h = await harness();
-    expect((await h.service.execute(twoGroupInput)).success).toBe(true);
+    expect((await h.service.execute(fiveGroupInput)).success).toBe(true);
     h.model.projectName = "Renamed Project";
-    h.model.groups[0]!.name = "Renamed Plan";
-    h.model.groups[0]!.starterName = "Renamed Start";
-    h.model.groups[0]!.extraAction = true;
+    h.model.groups.forEach((group, index) => {
+      group.name = `Renamed Group ${index}`;
+      group.starterName = `Renamed Starter ${index}`;
+      group.extraAction = true;
+    });
     h.model.extraSibling = true;
-    const replay = await h.service.execute(twoGroupInput);
+    const replay = await h.service.execute(fiveGroupInput);
     expect(replay).toMatchObject({
       success: true,
       operation: { replayed: true },
       project: { id: "project-1", name: "Renamed Project" },
-      groups: [
-        { id: "group-1", name: "Renamed Plan", starterAction: { id: "starter-1", name: "Renamed Start" } },
-        { id: "group-2", name: "Build", starterAction: { id: "starter-2" } },
-      ],
+      groups: groups.map((_, index) => ({
+        index,
+        id: `group-${index + 1}`,
+        name: `Renamed Group ${index}`,
+        starterAction: { id: `starter-${index + 1}`, name: `Renamed Starter ${index}` },
+      })),
     });
     expect(h.createProject).toHaveBeenCalledTimes(1);
-    expect(h.groupAttempts).toEqual([1, 1]);
-    expect(h.starterAttempts).toEqual([1, 1]);
+    expect(h.groupAttempts).toEqual([1, 1, 1, 1, 1]);
+    expect(h.starterAttempts).toEqual([1, 1, 1, 1, 1]);
   });
 
   it("verified replay fails closed for changed order or missing canonical identities", async () => {
     const h = await harness();
-    expect((await h.service.execute(twoGroupInput)).success).toBe(true);
+    expect((await h.service.execute(fiveGroupInput)).success).toBe(true);
     h.model.reverseGroupOrder = true;
-    expect(await h.service.execute(twoGroupInput)).toMatchObject({ success: false, code: "replay_target_unavailable" });
+    expect(await h.service.execute(fiveGroupInput)).toMatchObject({ success: false, code: "replay_target_unavailable" });
     h.model.reverseGroupOrder = false;
-    h.model.groups[1]!.exists = false;
-    expect(await h.service.execute(twoGroupInput)).toMatchObject({ success: false, code: "replay_target_unavailable" });
-    expect(h.groupAttempts).toEqual([1, 1]);
+    h.model.groups[4]!.exists = false;
+    expect(await h.service.execute(fiveGroupInput)).toMatchObject({ success: false, code: "replay_target_unavailable" });
+    expect(h.groupAttempts).toEqual([1, 1, 1, 1, 1]);
   });
 
   it("checks Ledger before new-operation conflict and rejects same key with a different payload", async () => {
@@ -339,6 +498,25 @@ describe("S3 one-or-two-Group ProjectSkeletonService fake E2E", () => {
       success: false, code: "idempotency_conflict", mayHaveWritten: true, retrySafe: false,
     });
     expect(h.dependencies.readProjectNameConflict).toHaveBeenCalledTimes(1);
+  });
+
+  it("serializes adjacent different-key same-Folder same-name attempts through fresh conflict preflight", async () => {
+    const h = await harness();
+    expect((await h.service.execute(fiveGroupInput)).success).toBe(true);
+    const competing = await h.service.execute({
+      ...fiveGroupInput,
+      idempotencyKey: "22222222-2222-4222-8222-222222222222",
+    });
+    expect(competing).toMatchObject({
+      success: false,
+      code: "project_name_conflict",
+      mayHaveWritten: false,
+      retrySafe: true,
+    });
+    expect(h.createProject).toHaveBeenCalledTimes(1);
+    expect(h.groupAttempts).toEqual([1, 1, 1, 1, 1]);
+    expect(h.starterAttempts).toEqual([1, 1, 1, 1, 1]);
+    expect(await h.ledger.read(hashProjectSkeletonIdempotencyKey("22222222-2222-4222-8222-222222222222"))).toBeNull();
   });
 
   it("does final new-operation Folder and exact-name preflight inside the shared lock", async () => {

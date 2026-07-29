@@ -90,6 +90,21 @@ describe("dedicated fixed-slot Skeleton Ledger", () => {
     ]);
   });
 
+  it("reserves exactly five ordered slots at the final capacity", async () => {
+    const { ledger } = await fixture();
+    const record = await ledger.reserve("e".repeat(64), "f".repeat(64), 5);
+    expect(record.groups).toHaveLength(5);
+    expect(record.groups.map(group => ({
+      index: group.index,
+      state: group.state,
+      starterState: group.starter.state,
+    }))).toEqual(Array.from({ length: 5 }, (_, index) => ({
+      index,
+      state: "pending",
+      starterState: "pending",
+    })));
+  });
+
   it("fails closed for checksum tampering", async () => {
     const { root, ledger } = await fixture();
     const key = "a".repeat(64);
