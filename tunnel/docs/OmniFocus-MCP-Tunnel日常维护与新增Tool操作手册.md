@@ -26,7 +26,9 @@ OMNIFOCUS_MCP_PROFILE=personal-production
 ```
 
 旧值 `personal-readonly` 已不再合法。当前部署中，有效的 `OMNIFOCUS_MCP_PROFILE` 来自
-Tunnel Profile YAML；主 LaunchAgent plist 单独承载 `OMNIFOCUS_CREATE_TASK_ENABLED`。
+Tunnel Profile YAML；主 LaunchAgent plist 单独承载 `OMNIFOCUS_CREATE_TASK_ENABLED` 和
+`OMNIFOCUS_CREATE_PROJECT_SKELETON_ENABLED`。Skeleton gate 默认关闭，只有精确小写 `true`
+才开放该 Tool；部署 Tool 代码、开放 gate、执行真实 mutation 是三个独立动作。
 不要混淆这两个配置来源，也不要在普通仓库维护中修改实际 Profile、feature flag 或 Runtime API Key。
 
 ### LaunchAgent
@@ -60,11 +62,12 @@ get_task
 get_completed_since
 search_tags
 create_task
+create_project_skeleton
 ```
 
-前五个是 read tools；`create_task` 是唯一允许进入 `personal-production` 的 mutation，
-仅支持用户明确授权的单个 Inbox 或 exact Active Project Task 创建，且不支持 Tag assignment。当前 surface 精确为六个 Tool、零 Resources，
-不得从 `create_task` 推断任何其他写能力。
+前五个是 read tools；`create_task` 与 `create_project_skeleton` 是两个受控 mutation，分别处理
+单个受支持 Task 与已有 Folder 下的固定 Project Skeleton。当前 surface 精确为七个 Tool、零
+Resources/Prompts；两者均不代表 generic batch 或其他写能力。
 
 ---
 
@@ -410,8 +413,8 @@ tunnel-client run \
 - 有独立测试。
 - 有清晰的 GPT 路由场景。
 
-mutation Tool 不得沿用读取 Tool 的普通发布流程。当前唯一例外是已由 ADR-006 和完整生产验收
-限定的 `create_task` V2（Phase 1 Inbox + Phase 2B Project placement）。任何新增 mutation 都必须先有独立 Accepted ADR，并满足显式授权、
+mutation Tool 不得沿用读取 Tool 的普通发布流程。当前已由 ADR-006 和专项设计/生产验收
+限定的 `create_task` 与 `create_project_skeleton` 分别遵守各自固定合同。任何新增 mutation 都必须先有独立 Accepted ADR，并满足显式授权、
 有限 mutation set、审计、失败处理和幂等保护要求。
 
 以下能力不得直接加入 `personal-production`：
@@ -423,7 +426,7 @@ mutation Tool 不得沿用读取 Tool 的普通发布流程。当前唯一例外
 - 未经约束的 generic query executor。
 - 会改变 OmniFocus 状态的辅助操作。
 
-不得从 Profile 名称或现有 `create_task` 推断新的写入授权。
+不得从 Profile 名称或现有 mutation Tool 推断新的写入授权。
 
 ## 4.2 修改代码时应同步完成
 
@@ -498,7 +501,7 @@ batch_remove_items
 create_tag
 ```
 
-同时确认 Resources 仍未注册，且除 `create_task` 外没有其他 mutation Tool。
+同时确认 Resources/Prompts 仍未注册，且除 `create_task`、`create_project_skeleton` 外没有其他 mutation Tool。
 
 除非未来通过新的正式设计决策明确改变边界。
 
@@ -625,8 +628,8 @@ docs/integration/CHATGPT_APP_INSTRUCTIONS.md
 
 确认：
 
-- 除已批准的 `create_task` 外没有暴露其他 mutation Tool。
-- 没有暴露 Resources。
+- 仅暴露已批准的 `create_task` 与 `create_project_skeleton` mutation Tools。
+- 没有暴露 Resources 或 Prompts。
 - 没有意外暴露 upstream generic Tool。
 - 分析不会自动触发写入。
 
@@ -786,9 +789,9 @@ launchctl kickstart -k \
 
 # 6. 回滚流程
 
-新增 Tool 后出现问题时：
+新增 Tool 或 Skeleton gate 开放后出现问题时：
 
-1. 回退代码到上一个已验证版本。
+1. 将对应 gate 恢复为 `false`，必要时回退代码到上一个已验证版本。
 2. 重新构建。
 3. 运行测试。
 4. 重启 Tunnel。
@@ -849,12 +852,12 @@ OMNIFOCUS_MCP_PROFILE=personal-production
 
 ## 7.3 不把“分析建议”视为写入授权
 
-当前虽已存在受控 `create_task`：
+当前虽已存在受控 `create_task` 与 `create_project_skeleton`：
 
 - 分析完成不等于允许写入。
 - 建议不等于允许写入。
 - 用户必须提出新的、明确的写入请求。
-- 写入仍必须来自用户新的、明确的创建请求，并遵守该 Tool 的契约和幂等边界。
+- 写入仍必须来自用户新的、明确的创建请求，并遵守对应 Tool 的契约和幂等边界。
 
 ## 7.4 日常维护只看三个核心信号
 
@@ -903,5 +906,5 @@ pgrep -fl tunnel-client
 [ ] 检查 Tool 名称集合
 [ ] Web 端验收
 [ ] iPhone 端验收
-[ ] 确认除已批准的 `create_task` 外没有其他 mutation Tool，且没有 Resource 暴露
+[ ] 确认仅有已批准的 `create_task` 与 `create_project_skeleton`，且没有 Resource/Prompt 暴露
 ```
