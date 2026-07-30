@@ -1,15 +1,17 @@
 # create_task V4 Development Status
 
-## 当前事实
+> 历史阶段设计与验收索引：本文保留 `create_task` 各阶段的原始证据。当前 production 另有受控 `create_project_skeleton`，总 Tool surface 与阶段状态以 [`docs/PROJECT_STATUS.md`](../../PROJECT_STATUS.md) 和注册测试为准；Skeleton 调用合同见 [`CREATE_PROJECT_SKELETON_AI_CALL_GUIDE.md`](../../integration/CREATE_PROJECT_SKELETON_AI_CALL_GUIDE.md)。
+
+## 历史阶段事实（截至 P4-E）
 
 - [ADR-006](../../architecture/decisions/ADR-006-controlled-create-task-v1.md) 已接受 Inbox-only `create_task` V1 架构和 Phase 2/4 演进边界。
 - Phase 1 已实现 strict contract、semantic canonicalization、永久 tombstone Ledger、global mutation lock、safe no-shell JXA executor、Inbox-only primitive、exact Task readback verifier、compact handler 及 deterministic tests。
-- `create_task` 已加入 `personal-production`；当前 Profile 表面为五个 read Tool 加一个受 global/Project/Tag/Parent flags 保护的 V4 创建 Tool。P4-E 已正式启用，当前加载 global/Project/Tag/Parent=`true/true/true/true`。
+- `create_task` 已加入 `personal-production`；在本文件对应的 P4-E 时点，Profile 表面为五个 read Tool 加一个受 global/Project/Tag/Parent flags 保护的 V4 创建 Tool。S5B/S5C 后的新增 Skeleton Tool 不属于本历史阶段记录。
 - `upstream-full` 已有 `add_omnifocus_task` mutation tool，但它不是自动成立的未来 V1 契约。
 - legacy `list_tags` 和 `create_tag` 只在 `upstream-full` 注册；个人 Profile 只增加只读 `search_tags`，没有 Tag mutation Tool。
 - ADR-005 要求分析与写入分离，并把授权、确认、审计、失败/回滚和重复保护作为 mutation gateway 的复审条件。
 - Phase 2A Project placement 设计已通过评审；Phase 2B 实现、禁写客户端门禁、隔离生产 Canary、人工清理和 fail-closed 正式启用均已通过。公开 Project-specific flag 已加载为 `true`。
-- Phase T1 既有 Tag 结构化发现设计、实现、protocol/capability、真实只读和 T1-D 生产注册验收已全部通过；`search_tags` 已进入个人 Profile，生产为精确六 Tool、Resources absent。
+- Phase T1 既有 Tag 结构化发现设计、实现、protocol/capability、真实只读和 T1-D 生产注册验收已全部通过；在该时点 `search_tags` 已进入个人 Profile，生产为精确六 Tool、Resources absent。
 - Phase T2-A 第二版设计与能力审计、T2-B 内部实现、T2-C 公开契约/客户端门禁、T2-D 两条 Canary 及 T2-E 正式启用均已通过。
 - Phase T2-D tagged Inbox 与 tagged Project Canary 均已完成单次创建、exact Tag/placement/readback、Ledger/audit/lock、Tag projection、用户人工确认/删除与 ID/name 双 `not_found` 闭环；T2-E 配置启用过程零 mutation。
 - Phase 4 P4-A1/A2/A3、P4-B、P4-C、P4-D one-Canary 与 P4-E 正式启用全部通过；ordinary Parent placement 已在冻结边界内正式启用，配置过程零 mutation。

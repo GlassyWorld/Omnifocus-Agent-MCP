@@ -36,7 +36,7 @@
 稳定约束：
 
 - `personal-production` 不暴露 Resources。
-- `create_task` 是当前唯一允许进入 `personal-production` 的 mutation capability。
+- `create_task` 与 `create_project_skeleton` 是当前允许进入 `personal-production` 的受控 mutation capabilities；两者均受各自 schema、feature gate、Ledger、lock 与 verification 约束。
 - `upstream-full` 是更宽的兼容 surface，不代表生产默认能力。
 - 不得从已有 primitive、legacy Tool 或 `upstream-full` 能力推断可以进入 `personal-production`。
 

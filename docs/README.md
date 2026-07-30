@@ -12,8 +12,8 @@
 
 ## 当前架构
 
-- [Architecture_Audit.md](./Architecture_Audit.md)：当前详细架构审计，主入口。
-- [OmniFocus-Agent-MCP_Architecture_Audit_v1.md](./OmniFocus-Agent-MCP_Architecture_Audit_v1.md)：`v1.0-personalized` 精简审计快照。
+- [Architecture_Audit.md](./Architecture_Audit.md)：历史静态架构审计；当前 Tool surface 以 PROJECT_STATUS、注册测试和 Tool definitions 为准。
+- [OmniFocus-Agent-MCP_Architecture_Audit_v1.md](./OmniFocus-Agent-MCP_Architecture_Audit_v1.md)：`v1.0-personalized` 历史审计快照。
 - [ADR-001：Domain-First](./architecture/decisions/ADR-001-domain-first-architecture.md)
 - [ADR-002：Direct Owner Semantics](./architecture/decisions/ADR-002-direct-owner-semantics.md)
 - [ADR-003：Task/Action Boundary](./architecture/decisions/ADR-003-task-action-boundary.md)
@@ -31,6 +31,7 @@
 | `get_lean_snapshot` | [项目 README](../README.md#get_lean_snapshot) | [engineer_log 阅读顺序](../engineer_log/README.md) |
 | `search_tags` | [项目 README](../README.md#search_tags) | [Tag discovery acceptance](./design/create-task/PHASE_T1_TAG_DISCOVERY_ACCEPTANCE.md) |
 | `create_task` | [项目 README](../README.md#current-production-surface) | [ADR-006 current-state summary](./architecture/decisions/ADR-006-controlled-create-task-v1.md) |
+| `create_project_skeleton` | [AI 调用规范](./integration/CREATE_PROJECT_SKELETON_AI_CALL_GUIDE.md) | [Skeleton 设计与验收](./design/CREATE_PROJECT_SKELETON_CONVERGENCE_DESIGN.md) |
 
 共享 Planned/Due/Defer、direct ownership 和截断语义以 [ADR-002](./architecture/decisions/ADR-002-direct-owner-semantics.md)、[ADR-004](./architecture/decisions/ADR-004-lean-snapshot-scope.md) 和 [日期语义演进](./history/evolution-summaries/date-semantics-evolution.md) 为入口。
 
@@ -61,4 +62,4 @@
 
 ## 当前下一步
 
-`personal-production` 当前精确为五个 Domain read Tools、`create_task` V4、零 Resources 和零 Prompts。明确授权的单个 Task 可进入 Inbox、exact Active Project 或 fresh exact eligible ordinary Action Group，并可选添加 1–5 个 freshly-validated 既有 Active Tag canonical IDs；不得从 Profile 名称推断 Tag CRUD、其他 mutation 或 Tree 能力。
+`personal-production` 当前精确为五个 Domain read Tools、`create_task` V4、受独立 gate 保护的 `create_project_skeleton`、零 Resources 和零 Prompts。明确授权的单个 Task 仍可进入 Inbox、exact Active Project 或 fresh exact eligible ordinary Action Group，并可选添加 1–5 个 freshly-validated 既有 Active Tag canonical IDs；Skeleton 只在已有符合资格 Folder 下创建固定 Project 结构。不得从 Profile 名称推断 Tag CRUD、generic batch、Folder 创建或 Tree 能力。完整 Skeleton 合同见 [AI 调用规范](./integration/CREATE_PROJECT_SKELETON_AI_CALL_GUIDE.md)。

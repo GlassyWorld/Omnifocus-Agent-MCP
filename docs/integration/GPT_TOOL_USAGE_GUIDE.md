@@ -1,5 +1,7 @@
 # GPT Tool Usage Guide
 
+> 当前状态提示（2026-07-30）：`personal-production` 当前为五个 read Tools 加 `create_task` 与 `create_project_skeleton`，Resources/Prompts absent。Skeleton 的完整请求、确认、幂等和错误处理规范见 [`CREATE_PROJECT_SKELETON_AI_CALL_GUIDE.md`](./CREATE_PROJECT_SKELETON_AI_CALL_GUIDE.md)；本文保留通用 read 路由与事实/推断边界，不复制该合同。
+
 该文档是 GPT / AI Agent 的工具选择与调用编排指南。
 
 它不替代：

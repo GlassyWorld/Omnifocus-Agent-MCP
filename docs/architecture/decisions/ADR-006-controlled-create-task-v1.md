@@ -5,7 +5,7 @@
 > 范围：受控创建一个 Inbox Task<br>
 > 基线 commit：`f79ae21da7f90fa39e45022c360b1a487d0f76bd`（2026-07-13 审查）
 
-> Current-state summary（2026-07-28）：本 ADR 的 V1 Inbox-only 主体及早期 Phase 文字是历史设计与验收上下文。当前生产代码基线为 V4：`personal-production` 有五个 read Tools、唯一 `create_task`、零 Resources/Prompts；`create_task` 支持 Inbox、exact Active Project、fresh exact eligible ordinary Action Group，以及可选 1–5 个既有 Active Tag canonical IDs。Tree 不在 `origin/main` production contract。V4 继续保留 strict schema、canonical identity、no fuzzy/no fallback、global/Project/Parent/Tag gates、Ledger/tombstone、shared mutation lock、exact readback 和 `mayHaveWritten`/`retrySafe`。本摘要与 `src/serverRegistration.test.ts`、`src/tools/definitions/createTask.ts` 优先于下文的历史阶段数字或旧 surface 表述。
+> Current-state summary（2026-07-30）：本 ADR 的 V1 Inbox-only 主体及早期 Phase 文字是历史设计与验收上下文。当前生产代码基线为 V4 `create_task` 加已完成 S5B 的受控 `create_project_skeleton`：`personal-production` 有五个 read Tools、两个 mutation Tools、零 Resources/Prompts。`create_task` 支持 Inbox、exact Active Project、fresh exact eligible ordinary Action Group，以及可选 1–5 个既有 Active Tag canonical IDs；`create_project_skeleton` 只在已有符合资格 Folder 下创建固定 Project + 1–5 Groups + 每组一个 starter，最大 11 objects。Tree 不在 production contract。两种 mutation 均继续保留 strict schema、canonical identity、no fuzzy/no fallback、独立 feature gates、Ledger/tombstone、shared mutation lock、exact readback、verification 和 `mayHaveWritten`/`retrySafe`。本摘要与 `src/serverRegistration.test.ts`、对应 Tool definitions 优先于下文的历史阶段数字或旧 surface 表述；Skeleton 的 AI 调用合同见 [AI 调用规范](../../integration/CREATE_PROJECT_SKELETON_AI_CALL_GUIDE.md)。
 
 > Phase 2 amendment（2026-07-14，已接受）：隔离 Project Canary 证明 OmniFocus
 > 读侧以 Project root Task ID 同时作为 canonical Project ID 和 Project 顶层 action
@@ -22,7 +22,7 @@
 > 方案，是否采用由客户端确认 UI、target binding 和 TOCTOU 证据决定。Phase 4 不扩展为
 > CRUD 或 generic mutation executor，T2 不得预建任何 parent-capable runtime。
 
-> Phase T1/T2 amendment（2026-07-14，已接受）：Phase T1 已完成，
+> Historical Phase T1/T2 amendment（2026-07-14，已接受；current-state 已由 2026-07-30 summary supersede）：Phase T1 已完成，
 > `search_tags` 已注册到 `personal-production`。当前生产 surface 为五个
 > read Tool（`get_task`、`get_project`、`get_completed_since`、
 > `get_lean_snapshot`、`search_tags`）和唯一 mutation `create_task`，

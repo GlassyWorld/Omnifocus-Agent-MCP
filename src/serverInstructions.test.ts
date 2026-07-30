@@ -3,7 +3,7 @@ import { getServerInstructions } from "./serverInstructions.js";
 
 describe("getServerInstructions", () => {
   it("front-loads the personal-production capability boundary and all six tool routes", () => {
-    const instructions = getServerInstructions("personal-production");
+    const instructions = getServerInstructions("personal-production", {});
     const opening = instructions.slice(0, 1024);
 
     expect(opening).toContain("curated personal production profile");
@@ -24,7 +24,7 @@ describe("getServerInstructions", () => {
   });
 
   it("includes the production Domain, review, truncation, error, and answer rules", () => {
-    const instructions = getServerInstructions("personal-production");
+    const instructions = getServerInstructions("personal-production", {});
 
     for (const requiredTerm of [
       "truncated",
@@ -50,7 +50,7 @@ describe("getServerInstructions", () => {
   });
 
   it("does not advertise capabilities excluded from personal-production", () => {
-    const instructions = getServerInstructions("personal-production");
+    const instructions = getServerInstructions("personal-production", {});
 
     for (const forbiddenGuidance of [
       "add_omnifocus_task",
@@ -98,6 +98,38 @@ describe("getServerInstructions", () => {
     expect(instructions).toContain("tag_assignment_disabled");
     expect(instructions).toContain("full root-to-self path segments");
     expect(instructions).toContain("If truncated=true");
+  });
+
+  it("adds only the fixed Skeleton guidance when its registration gate is enabled", () => {
+    const disabled = getServerInstructions("personal-production", {});
+    const enabled = getServerInstructions("personal-production", {
+      OMNIFOCUS_CREATE_PROJECT_SKELETON_ENABLED: "true",
+    });
+
+    expect(disabled).not.toContain("create_project_skeleton");
+    expect(disabled).toContain("No other mutation capability is registered");
+    for (const requiredGuidance of [
+      "create_project_skeleton",
+      "fixed Project-initialization mutation",
+      "user explicitly requests the write",
+      "canonical Folder ID",
+      "projectType of parallel or sequential",
+      "1-5 necessary Action Groups",
+      "exactly one starter Action",
+      "client must provide a UUID idempotencyKey",
+      "Use create_task for an ordinary single Task",
+      "do not start a new operation or retry blindly",
+    ]) {
+      expect(enabled).toContain(requiredGuidance);
+    }
+    for (const unsupportedClaim of [
+      "supports arbitrary Tree",
+      "supports Batch",
+      "supports arbitrary parent",
+      "automatically plans",
+    ]) {
+      expect(enabled).not.toContain(unsupportedClaim);
+    }
   });
 
   it("keeps full-profile guidance and requires explicit write authorization", () => {

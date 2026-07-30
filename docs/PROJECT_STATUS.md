@@ -1,6 +1,6 @@
 # 项目当前状态
 
-> 状态日期：2026-07-28
+> 状态日期：2026-07-30
 > 本文件用途：记录当前仓库事实与能力边界，作为 Codex 和维护者的当前状态导航页。
 > 本文件不替代代码、测试、ADR、设计文档或验收记录。
 
@@ -21,8 +21,19 @@
 
 ### Production line
 
-- 当前收敛生产线以 `origin/main`：`0f6ec3e` 为基线；其后仅允许已核验的 dependency identity repair 与本次文档/归档治理提交。
-- 该基线的 `personal-production` 是五个 read Tools 加唯一 `create_task`、零 Resources、零 Prompts 的 V4 契约。
+- 当前 production checkout 为 `codex/create-project-skeleton-s5b-production-deployment`，S5C 文档收敛后 HEAD 为
+  `7313d1cfd189f75dcb465f172d91dc505424eb1d`；`origin/main` 仍是已发布的 V4 收敛基线，未被本阶段修改。
+- 当前 production `personal-production` surface 是五个 read Tools 加两个受控 mutation Tools：
+  `create_task` 与 `create_project_skeleton`，共 7 个 Tool；Resources 与 Prompts 均 absent。
+- `create_project_skeleton` 已通过正式 Connector/Tunnel/production Server Canary：首次调用与同 key
+  replay 均 success，replay 返回同一组 canonical identities，固定结构为 1 Project、2 个 parallel
+  Action Groups 与 2 个 starter Actions（共 5 个对象，上限 11）。
+- 当前 production runtime 的 `OMNIFOCUS_CREATE_TASK_ENABLED=true` 与
+  `OMNIFOCUS_CREATE_PROJECT_SKELETON_ENABLED=true` 均已加载；实际 loaded flags、Tunnel 和
+  OmniFocus 状态仍必须单独实时验证。
+- S5C 已完成：production gate 已开启，状态、AI 调用规范、README/导航、ADR、Tunnel runbook 与
+  历史语境标记已按当前 7-Tool surface 收敛；完整 Skeleton 合同见
+  [`CREATE_PROJECT_SKELETON_AI_CALL_GUIDE.md`](./integration/CREATE_PROJECT_SKELETON_AI_CALL_GUIDE.md)。
 - 本文件描述代码/测试事实；Tunnel、LaunchAgent、loaded flags 和真实 OmniFocus 状态必须单独实时验证。
 
 ### Experimental line
@@ -71,8 +82,10 @@ Read tools：
 Mutation tools：
 
 - `create_task`
+- `create_project_skeleton`
 
-`create_task` is the only mutation capability exposed by `personal-production`.
+当前两个 mutation Tool 都是 request-scoped、显式授权、受 server-side gate、strict schema、Ledger、
+shared mutation lock、exact readback 与 verifier 保护的有限能力；不存在 generic batch CRUD。
 
 Resources：
 
@@ -161,10 +174,20 @@ Domain read 能力：
 - Phase T1 Tag discovery
 - Phase T2 Tag assignment
 - Phase 4 Parent Task placement production enablement
+- S5A `create_project_skeleton` Tool registration
+- S5B production Connector/Tunnel Canary 与同 key idempotent replay
+- S5B same-folder Project conflict reader native collection 修复与 production deployment
 
 当前进行中：
 
-- 无
+- 无（S5C production enablement、仓库盘点与文档 reconciliation 已完成）
+
+明确阶段状态：
+
+- S5A — COMPLETE
+- S5B — COMPLETE
+- S5C — COMPLETE
+- S6 — NOT STARTED
 
 可作为后续规划，但未作为当前仓库约束：
 
@@ -187,6 +210,9 @@ Domain read 能力：
 - repeat / notifications
 - 自动 Tag 创建或 Tag CRUD
 - AI 根据分析结果自动写回 OmniFocus
+
+`create_project_skeleton` 不改变以上边界；它只在一个已有、符合资格的 Folder 下创建固定
+Project Skeleton，不创建 Folder，不支持 `create_tasks`、任意拓扑、Project 编辑、移动、完成或删除。
 
 ## 修改代码前必须阅读
 
