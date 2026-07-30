@@ -26,8 +26,9 @@ const INNER_SOURCE_TEMPLATE = `(() => {
     if (!folder) return JSON.stringify({ success: false, reason: "folder_not_found" });
     if (canonicalId(folder) !== payload.folderId) throw new Error("canonical_id_mismatch");
     const directProjects = folder.projects;
-    if (!Array.isArray(directProjects)) throw new Error("schema_drift");
-    const matchingCount = directProjects.filter(project => project.name === payload.projectName).length;
+    if (!directProjects || typeof directProjects[Symbol.iterator] !== "function") throw new Error("schema_drift");
+    const normalizedProjects = Array.from(directProjects);
+    const matchingCount = normalizedProjects.filter(project => project.name === payload.projectName).length;
     return JSON.stringify({
       success: true,
       folderId: payload.folderId,
