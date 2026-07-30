@@ -6,7 +6,7 @@
 
 - [PROJECT_STATUS.md](./PROJECT_STATUS.md)：当前已完成、待设计和明确不在范围的能力。
 - [SOURCE_MAP.md](./SOURCE_MAP.md)：关键结论到代码、测试、ADR 和历史来源的映射。
-- [Tree V5 实验归档](./history/TREE_V5_EXPERIMENT_ARCHIVE.md)：已暂停的 Tree/P2/P3 研究、archive refs 与重新开启门槛。
+- [Tree V5 实验归档](./history/TREE_V5_EXPERIMENT_ARCHIVE.md)：已暂停的 Tree/P2/P3 研究、immutable experiment tags、固定 checkpoint SHA、收敛前审计 branch 与重新开启门槛。
 - [DEVELOPMENT.md](./DEVELOPMENT.md)：Domain Tool 分层、Raw Contract、测试验收和发布纪律。
 - [reorganization/](./reorganization/)：本次文件盘点、主题矩阵、冲突清单和实际整理方案。
 

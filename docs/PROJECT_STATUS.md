@@ -38,8 +38,19 @@
 
 ### Experimental line
 
-- Tree V5 Phase 3、Project-R、Project P2-PREP、dependency-R、Project P2-RUNTIME-R2 与 Project P3-PREP 均保留在 local `archive/*` refs。
-- 它们不是 `origin/main`，不是生产部署授权，也不改变本文件所述 V4 surface。
+- 当前规范实验入口是四个本地 annotated tags：
+  `experiment/tree-v5-phase3`（`632612804bc381d5146f79bc947cb4aa1f11f018`）、
+  `experiment/create-task-v5-phase3r-schema-compatibility`（`0ff590952839fd271df8dc99b70cbe7d895c7364`）、
+  `experiment/project-p2-runtime-r2`（`38801a42e5dfb77e55ba6e292e498dfe9667b90b`）和
+  `experiment/project-p3-prep`（`c425b00061cae276a727ef7c6c95a67d2175b0c2`）。
+- Project-R、Project P2-PREP、dependency-R、Phase 4 与 Phase 5 Prep 是
+  `experiment/project-p3-prep` 祖先链上的固定历史节点；通过精确 commit SHA 定位，不再由 branch
+  作为规范入口，也不构成 active development。
+- 唯一保留的 `archive/*` branch 是
+  `archive/local-main-before-convergence-20260728-6326128`。它保存仓库收敛前 local `main`
+  的审计语义；虽然与 `experiment/tree-v5-phase3` 指向同一 commit，本轮不以 Tree 实验 tag
+  替代这项独立语义。
+- 这些本地 tags、固定 SHA 与审计 branch 都不是 `origin/main`，不是生产部署授权，也不改变本文件所述生产 surface。
 - 入口、checkpoint 和重新开启条件见 [`TREE_V5_EXPERIMENT_ARCHIVE.md`](./history/TREE_V5_EXPERIMENT_ARCHIVE.md)。
 
 ### Paused work

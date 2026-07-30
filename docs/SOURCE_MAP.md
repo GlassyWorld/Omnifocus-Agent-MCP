@@ -30,7 +30,10 @@
 - **Current production truth**：当前 production checkout 的 `src/serverRegistration.ts`、`src/serverRegistration.test.ts`、`src/tools/definitions/createTask.ts`、`src/tools/definitions/createProjectSkeleton.ts` 与 `docs/PROJECT_STATUS.md`；`origin/main` 仍是收敛前 V4 基线，不自动代表当前外部 LaunchAgent 已加载的 S5C gate。
 - **Architecture decisions**：ADR-001、ADR-005、ADR-006；ADR-006 的 V1 主体是历史设计，必须先读其 current-state summary/amendment。
 - **Historical acceptance**：`docs/design/create-task/` 的 Phase acceptance 文档，仅证明其记录日期的验收。
-- **Experimental archive**：[`docs/history/TREE_V5_EXPERIMENT_ARCHIVE.md`](./history/TREE_V5_EXPERIMENT_ARCHIVE.md) 和 `archive/*` refs；不代表 production runtime，也不是部署授权。
+- **Experimental archive**：[`docs/history/TREE_V5_EXPERIMENT_ARCHIVE.md`](./history/TREE_V5_EXPERIMENT_ARCHIVE.md)、
+  四个本地 `experiment/*` annotated tags、其中记录的固定 commit SHA，以及唯一保留的
+  `archive/local-main-before-convergence-20260728-6326128` 审计 branch；不代表 production
+  runtime，也不是部署授权。旧 `archive/*` branch 名称若出现在历史审计或设计记录中，只说明当时事实。
 
 ## 问题类型与权威来源
 
