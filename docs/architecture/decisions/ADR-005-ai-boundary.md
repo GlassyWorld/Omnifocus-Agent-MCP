@@ -4,7 +4,7 @@
 
 已接受
 
-> Current-state amendment（2026-07-28）：当前 `personal-production` 由 server-side profile registration 强制为五个 read Tools（`get_task`、`get_project`、`get_completed_since`、`get_lean_snapshot`、`search_tags`）和唯一 `create_task`，Resources/Prompts absent。`create_task` 是已接受的 request-scoped assisted mutation：只在用户明确请求时发生，仍受 strict schema、canonical identity、feature gates、Ledger、lock、readback 与保守错误语义约束。analysis-triggered automatic mutation 仍被禁止。下文“四 Tool”及“安全部分依赖 client configuration”的表述是 historical baseline，已被此 current-state statement supersede；`upstream-full` 仍须显式选择。
+> Current-state amendment（2026-07-30）：当前 `personal-production` 由 server-side profile registration 强制为五个 read Tools（`get_task`、`get_project`、`get_completed_since`、`get_lean_snapshot`、`search_tags`）以及两个受控 mutation Tools：`create_task` 与 `create_project_skeleton`，Resources/Prompts absent。两者都是 request-scoped assisted mutation：只在用户明确请求时发生，分别受各自 strict schema、canonical identity、feature gates、Ledger、lock、readback、verification 与保守错误语义约束。analysis-triggered automatic mutation 仍被禁止。下文“四 Tool”及“安全部分依赖 client configuration”的表述是 historical baseline，已被此 current-state statement supersede；`upstream-full` 仍须显式选择。Skeleton 的固定合同见 [AI 调用规范](../../integration/CREATE_PROJECT_SKELETON_AI_CALL_GUIDE.md)。
 
 ## 背景
 

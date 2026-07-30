@@ -27,7 +27,7 @@
 
 ## 生产与实验导航
 
-- **Current production truth**：`origin/main` 的 `src/serverRegistration.ts`、`src/serverRegistration.test.ts`、`src/tools/definitions/createTask.ts` 与 `docs/PROJECT_STATUS.md`。
+- **Current production truth**：当前 production checkout 的 `src/serverRegistration.ts`、`src/serverRegistration.test.ts`、`src/tools/definitions/createTask.ts`、`src/tools/definitions/createProjectSkeleton.ts` 与 `docs/PROJECT_STATUS.md`；`origin/main` 仍是收敛前 V4 基线，不自动代表当前外部 LaunchAgent 已加载的 S5C gate。
 - **Architecture decisions**：ADR-001、ADR-005、ADR-006；ADR-006 的 V1 主体是历史设计，必须先读其 current-state summary/amendment。
 - **Historical acceptance**：`docs/design/create-task/` 的 Phase acceptance 文档，仅证明其记录日期的验收。
 - **Experimental archive**：[`docs/history/TREE_V5_EXPERIMENT_ARCHIVE.md`](./history/TREE_V5_EXPERIMENT_ARCHIVE.md) 和 `archive/*` refs；不代表 production runtime，也不是部署授权。
@@ -45,6 +45,8 @@
 | `create_task` 总体契约 | `src/tools/definitions/createTask.ts`、`src/serverRegistration.test.ts` | `docs/architecture/decisions/ADR-006-controlled-create-task-v1.md` + amendments | ADR-006 包含历史 V1 文本；current V4 必须由代码/测试先行判断。 |
 | `create_task` 当前 public schema | `src/tools/definitions/createTask.ts` | `src/domain/taskCreation/*Schemas.ts`、`src/serverRegistration.test.ts` | wire schema 必须保持 strict 且 client-visible。 |
 | `create_task` runtime 行为 | `src/domain/taskCreation/` | Ledger、verifier、service、primitive tests | 保持 feature gates、Ledger、lock、verification、错误语义。 |
+| `create_project_skeleton` 总体契约 | `src/tools/definitions/createProjectSkeleton.ts`、`src/serverRegistration.test.ts` | `src/domain/projectSkeleton/`、S5B acceptance/AI guide | 固定 Project + 1–5 Groups + 每组一个 starter；已有 Folder canonical identity；总对象数上限 11。 |
+| `create_project_skeleton` runtime 行为 | `src/domain/projectSkeleton/` | Ledger、verifier、service、primitive tests | 保持 Skeleton gate、same-folder conflict、mutation lock、readback verification 与 replay 语义。 |
 | mutation error semantics | `src/domain/taskCreation/createTaskErrors.ts` | Ledger、verifier、service tests | 重点确认 `mayHaveWritten`、`retrySafe`、fail-closed、partial success 和 replay 语义。 |
 | Tag discovery | `src/domain/tag/**` | `src/tools/definitions/searchTags.ts`、相关测试 | `search_tags` 是只读发现，不是写入授权。 |
 | Parent placement | `src/domain/taskCreation/` 中 parent-related modules | Phase 4 design / acceptance docs | 当前仅允许 parent kind 为 Action Group 的 ordinary parent placement。Leaf Action parent placement is intentionally deferred and requires separate design review. |
@@ -143,8 +145,8 @@
 
 - `personal-production` 是当前生产 Profile。
 - `personal-production` 当前暴露五个 read tools。
-- `personal-production` 当前暴露一个 mutation tool：`create_task`。
-- `create_task` is the only mutation capability exposed by `personal-production`.
+- `personal-production` 当前暴露两个 mutation tools：`create_task`、`create_project_skeleton`。
+- `create_task` 与 `create_project_skeleton` 是当前 production 暴露的两个受控 mutation capabilities。
 - `create_task` 支持在创建阶段写入 task note。
 - `personal-production` 当前不暴露 Resources。
 - `upstream-full` 保留更宽的 upstream-compatible surface，但必须显式选择。

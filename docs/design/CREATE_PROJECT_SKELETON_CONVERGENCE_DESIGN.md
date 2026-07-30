@@ -1,5 +1,7 @@
 # CREATE_PROJECT_SKELETON-S0：create_task 边界清理与最小项目骨架设计
 
+> 历史设计记录：S0–S5A 的设计与冻结判断保留不改写。S5B Connector/Tunnel Canary 与 S5C production enablement 已完成；当前状态与实际 gate 以 [`docs/PROJECT_STATUS.md`](../PROJECT_STATUS.md) 和注册测试为准。本文中的“gate 默认关闭”“尚未实现”等是对应设计阶段事实，不代表当前 production 状态。
+
 状态：`CREATE_PROJECT_SKELETON_DESIGN_REVISION_COMPLETE`
 
 Revision: `S0-R2 IMPLEMENTATION CONTRACT FINAL`

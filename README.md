@@ -1,20 +1,25 @@
 # OmniFocus-Agent-MCP v1.0-personalized
 
-基于 upstream OmniFocus MCP `v1.9.2` 构建的个人管理语义层，用于向 GPT 和其他 MCP 客户端提供稳定、只读优先的 OmniFocus Domain View。
+基于 upstream OmniFocus MCP `v1.9.2` 构建的个人管理语义层，用于向 GPT 和其他 MCP 客户端提供稳定、只读优先的 OmniFocus Domain View，以及两个受控的 request-scoped mutation。
 
 > Release status: `v1.0-personalized` — current frozen personalized architecture
 
 ## Current production surface
 
-当前生产代码基线是 `origin/main` 的 V4 契约：`personal-production` 注册五个
+当前生产代码基线在 V4 `create_task` 之上已完成 S5B：`personal-production` 注册五个
 read Tools（`get_task`、`get_project`、`get_completed_since`、`get_lean_snapshot`、
-`search_tags`）和一个受控 mutation（`create_task`），不注册 Resources 或 Prompts。
+`search_tags`）和两个受控 mutation（`create_task`、`create_project_skeleton`），不注册 Resources 或 Prompts。
 
 `create_task` 是仅在用户明确请求时调用的 request-scoped assisted mutation；它不是由
 AI 分析、建议、计划或推断出的未来意图触发的自动写入。它支持 Inbox、exact Active
 Project、fresh exact eligible ordinary Action Group，以及可选的既有 Active Tag canonical
 IDs。严格 schema、canonical identity、无 fuzzy/fallback、feature gates、Ledger、lock、
 exact readback 与保守错误语义都是 V4 的生产不变量。
+
+`create_project_skeleton` 是另一条独立的 request-scoped assisted mutation：只在已有、符合资格的
+Folder 下创建固定 Project + 1–5 个 Action Groups（每组一个 starter），总对象数上限为 11。
+它不是 Folder 创建器、`create_tasks`、任意 Project tree 或 generic CRUD。完整 AI 调用合同见
+[`docs/integration/CREATE_PROJECT_SKELETON_AI_CALL_GUIDE.md`](./docs/integration/CREATE_PROJECT_SKELETON_AI_CALL_GUIDE.md)。
 
 Tree V5、Project P2/P3 和 P5 Canary 不属于当前生产能力。它们的本地实验历史与重新开启
 条件见 [`docs/history/TREE_V5_EXPERIMENT_ARCHIVE.md`](./docs/history/TREE_V5_EXPERIMENT_ARCHIVE.md)。
@@ -500,7 +505,7 @@ native status、完整 root-to-self path、children 与 mutual-exclusion facts�
 
 因此，仓库保留写入实现不等于默认实例可写；当前边界由 Server-side Profile registration
 强制，而不是客户端 allowlist。`personal-production` 当前公开五个 read tools（含 `search_tags`）和
-唯一受控 mutation `create_task`，且无 Resources；`upstream-full` 只能显式启用。
+两个受控 mutation（`create_task`、`create_project_skeleton`），且无 Resources/Prompts；`upstream-full` 只能显式启用。
 
 ---
 
@@ -522,7 +527,7 @@ Domain Tool 不判断优先级、风险、健康度或“下一步应该做什�
 
 ### OmniFocus write automation
 
-自动写入不是个性化架构的一部分。当前个性化 workflow 不会根据 Snapshot 或 AI 分析自动创建、编辑、完成或删除 OmniFocus 对象；`create_task` V4 仅响应用户新的、明确的单个 Task 创建请求，并支持 Inbox、exact Active Project 或 fresh exact eligible ordinary Action Group destination，以及 1–5 个明确确认、ancestor-active 的既有 Tag canonical IDs。它绝不按名称解析、自动创建 Tag 或在目标不明确时 fallback。
+自动写入不是个性化架构的一部分。当前个性化 workflow 不会根据 Snapshot 或 AI 分析自动创建、编辑、完成或删除 OmniFocus 对象；`create_task` V4 仅响应用户新的、明确的单个 Task 创建请求；`create_project_skeleton` 仅响应用户明确确认的固定 Project Skeleton 创建请求。两者都绝不按名称解析、自动创建 Tag/Folder，或在目标不明确时 fallback。
 
 Upstream mutation tools 仍存在于仓库中，但不属于个性化默认操作路径。
 
@@ -562,9 +567,10 @@ get_completed_since
 get_lean_snapshot
 search_tags
 create_task
+create_project_skeleton
 ```
 
-前五个是稳定 read tools；`create_task` 是唯一受 feature flag、显式授权和幂等保护约束的 mutation。该 Profile 不注册 Resources。
+前五个是稳定 read tools；后两个是分别受 feature gate、显式授权、幂等、锁和 verification 保护的 mutation。该 Profile 不注册 Resources 或 Prompts。Skeleton 的完整调用规范见 [`docs/integration/CREATE_PROJECT_SKELETON_AI_CALL_GUIDE.md`](./docs/integration/CREATE_PROJECT_SKELETON_AI_CALL_GUIDE.md)。
 
 ### No automatic OmniFocus mutation
 
@@ -595,9 +601,9 @@ OMNIFOCUS_MCP_PROFILE=personal-production
 ```
 
 该 Profile 当前在 Server capability registration 层只公开 `get_lean_snapshot`、
-`get_project`、`get_task`、`get_completed_since`、`search_tags` 和 `create_task`，不注册 generic read tools、
+`get_project`、`get_task`、`get_completed_since`、`search_tags`、`create_task` 和 `create_project_skeleton`，不注册 generic read tools、
 其他 mutation tools 或 MCP Resources。因此当前能力边界不依赖客户端 Tool allowlist。
-`create_task` V4 只允许上述 request-scoped creation；不能从 Profile 名称或该 Tool 推断、自动获得任何其他写入能力。当前代码的 global、Project、Parent、Tag gates 均为 fail-closed；任何实际 loaded flag 或 Tunnel 状态属于运行时事实，必须单独实时检查，不能由本文断言。Tag creation 仍必须使用 fresh `search_tags` canonical IDs，并通过写前 Active ancestor、去重和互斥验证。
+`create_task` V4 和 `create_project_skeleton` 只允许各自合同定义的 request-scoped creation；不能从 Profile 名称或任一 Tool 推断、自动获得任何其他写入能力。当前代码的 global、Project、Parent、Tag、Skeleton gates 均为 fail-closed；任何实际 loaded flag 或 Tunnel 状态属于运行时事实，必须单独实时检查，不能由本文断言。Tag creation 仍必须使用 fresh `search_tags` canonical IDs，并通过写前 Active ancestor、去重和互斥验证。
 
 T2-D tagged Inbox 与 tagged Project Canary 均已通过一次性隔离进程完成单次创建、服务器侧
 exact ID-set/placement 验证、用户人工确认/删除与 ID/name 双 `not_found`；Project 计数恢复到

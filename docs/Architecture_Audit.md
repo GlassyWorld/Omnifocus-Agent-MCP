@@ -1,5 +1,7 @@
 # OmniFocus-Agent-MCP Architecture Audit
 
+> 状态说明（2026-07-30）：本文是基于历史静态基线的架构审计，不是当前 production Tool surface 的唯一事实源。当前五个 read Tools、`create_task`、`create_project_skeleton` 和 S5B/S5C 状态以 [`PROJECT_STATUS.md`](./PROJECT_STATUS.md)、注册测试及当前 Tool definition 为准；下文旧的“四个 read/唯一 create_task”描述保留为审计时点记录。
+
 ## 1. Overview
 
 本报告审计当前仓库静态架构。审计基准为 `main` 分支提交
