@@ -21,8 +21,8 @@
 
 ### Production line
 
-- 当前 production checkout 为 `codex/create-project-skeleton-s5b-production-deployment`，HEAD 为
-  `4a0ab1a76c27b286258813fd9dc9c8bc3c24a4d3`；`origin/main` 仍是已发布的 V4 收敛基线，未被本阶段修改。
+- 当前 production checkout 为 `codex/create-project-skeleton-s5b-production-deployment`，S5C 文档收敛后 HEAD 为
+  `7313d1cfd189f75dcb465f172d91dc505424eb1d`；`origin/main` 仍是已发布的 V4 收敛基线，未被本阶段修改。
 - 当前 production `personal-production` surface 是五个 read Tools 加两个受控 mutation Tools：
   `create_task` 与 `create_project_skeleton`，共 7 个 Tool；Resources 与 Prompts 均 absent。
 - `create_project_skeleton` 已通过正式 Connector/Tunnel/production Server Canary：首次调用与同 key
@@ -31,6 +31,9 @@
 - 当前 production runtime 的 `OMNIFOCUS_CREATE_TASK_ENABLED=true` 与
   `OMNIFOCUS_CREATE_PROJECT_SKELETON_ENABLED=true` 均已加载；实际 loaded flags、Tunnel 和
   OmniFocus 状态仍必须单独实时验证。
+- S5C 已完成：production gate 已开启，状态、AI 调用规范、README/导航、ADR、Tunnel runbook 与
+  历史语境标记已按当前 7-Tool surface 收敛；完整 Skeleton 合同见
+  [`CREATE_PROJECT_SKELETON_AI_CALL_GUIDE.md`](./integration/CREATE_PROJECT_SKELETON_AI_CALL_GUIDE.md)。
 - 本文件描述代码/测试事实；Tunnel、LaunchAgent、loaded flags 和真实 OmniFocus 状态必须单独实时验证。
 
 ### Experimental line
@@ -177,13 +180,13 @@ Domain read 能力：
 
 当前进行中：
 
-- S5C production enablement、仓库盘点与文档 reconciliation
+- 无（S5C production enablement、仓库盘点与文档 reconciliation 已完成）
 
 明确阶段状态：
 
 - S5A — COMPLETE
 - S5B — COMPLETE
-- S5C — IN PROGRESS
+- S5C — COMPLETE
 - S6 — NOT STARTED
 
 可作为后续规划，但未作为当前仓库约束：
