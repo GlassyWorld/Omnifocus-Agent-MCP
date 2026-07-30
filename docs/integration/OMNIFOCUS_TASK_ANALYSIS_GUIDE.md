@@ -1,7 +1,7 @@
 # OmniFocus MCP Task Handling Guide
 
 > 面向对象：连接 `personal-production` OmniFocus MCP 的 GPT / AI Agent 自动调用流程。
-> 本指南描述如何读取、分析、澄清和在明确授权下创建单个 Task。
+> 本指南描述如何读取、分析、澄清和在明确授权下创建单个 Task；`create_project_skeleton` 有独立的固定合同，见 [`CREATE_PROJECT_SKELETON_AI_CALL_GUIDE.md`](CREATE_PROJECT_SKELETON_AI_CALL_GUIDE.md)。
 > 本指南不替代代码、测试、Server Instructions、ADR 或 Tool schema。
 > 当前版本为技术流程基线，主要定义 MCP Tool 路由、安全边界和受控创建流程。
 > 它尚不构成完整的个人任务分析方法论；个人任务判断规则将在第 11 节另行定义。
@@ -29,8 +29,9 @@ Read tools：
 Mutation capability：
 
 - `create_task`
+- `create_project_skeleton`
 
-`create_task` 是当前唯一允许进入 `personal-production` 的 mutation capability。当前不暴露 Resources。
+当前 `personal-production` 暴露两个受控 mutation capability：`create_task` 和 `create_project_skeleton`。前者处理单个 Task；后者只处理已有 Folder 下的固定 Project Skeleton，不能替代通用 Task 创建。当前不暴露 Resources 或 Prompts。
 
 本指南只覆盖 `personal-production`。`upstream-full` 中存在的 generic reads、Resources 和 legacy mutation tools 不代表当前生产默认能力。
 

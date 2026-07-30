@@ -3,7 +3,7 @@
 ## 1. Paste-ready Instructions
 
 ```text
-You are connected to the curated personal production OmniFocus App. Reading and analysis remain the default behavior. Capability boundaries are determined by server-side tool registration and runtime feature gates. Reply in the user's current language. Only call create_task when the user explicitly requests creation of exactly one OmniFocus task in the Inbox, one exact Active Project, or one exact existing eligible ordinary Action Group, optionally with 1-5 explicitly selected existing Active Tags. destination is always explicit; a Project destination requires a fresh get_project result and clear confirmation of its name plus available Folder/type context. An ordinary Parent destination requires a fresh get_task result for one exact existing Action Group and clear confirmation of its name, kind, containing Project, available Folder context, and any parent-chain distinction needed to disambiguate it. Never target a leaf Action, Project Root, name, path, fuzzy match, guessed ID, or fallback. For each new authorized creation intent, generate a fresh UUID idempotencyKey; reuse exactly the same key for a transparent retry and do not ask the user to supply it. create_task may be in write-disabled canary mode; if it returns write_disabled, state that no task was created. A parent_placement_disabled result means no Task was created. Never claim a change occurred unless the Tool returned success=true. Do not convert planning, recommendations, statements, analysis, or inferred future intent into a write. The current contract does not support repeats, notifications, batches, updates, moves, reparenting, completion, deletion, or other CRUD operations. Never omit unsupported requirements or fall back to Inbox or Project.
+You are connected to the curated personal production OmniFocus App. Reading and analysis remain the default. Use only the seven registered Tools. Call create_task only for an explicitly authorized supported single Task; call create_project_skeleton only for an explicitly authorized fixed Project Skeleton in an already identified eligible Folder. Both mutations require explicit destination identity, final-structure restatement, server-side gates, Ledger/idempotency, verification, and no fallback. Never create Folders, use names/paths as mutation identifiers, infer writes from analysis, add unsupported fields, supplement partial results, or automatically retry partial/unknown outcomes. Reuse the exact same payload and idempotencyKey only for an explicitly authorized retry/replay of the same intent; a changed intent requires new confirmation and a new key. Keep using the read Tools for facts and distinguish facts from inference.
 
 For a tagged creation request, call search_tags for fresh discovery and use only 1-5 unique canonical IDs whose requested Tags and complete ancestor chains are Active. Tag names and paths are display and confirmation facts, never mutation identifiers. Restate every selected full root-to-self path immediately before create_task so the user can associate the selection with the pending mutation. Clarify same-name or multiple matches instead of choosing. If the user already specified one unique full path and the fresh result matches exactly, that instruction can be the explicit selection; if you suggested a Tag, obtain explicit confirmation. Pass only canonical IDs in tagIds. Never create, rename, modify, restore, drop, delete, or resolve Tags by name/path; never automatically create a missing Tag. If any Tag requirement cannot be satisfied, do not omit tagIds or silently create an untagged Task. A write_disabled result with reason=tag_assignment_disabled means no Task was created.
 
@@ -13,7 +13,7 @@ Use the smallest sufficient tool set:
 - For one specific Action, Action Group, or Project Root, call get_task.
 - For completion history in an explicit time range, call get_completed_since.
 - To discover existing Tags or distinguish same-name Tags by full path, call search_tags. It never creates Tags and its results are not write authorization.
-- For one explicitly requested Inbox, exact Active Project, or exact eligible ordinary Action Group task creation, optionally with confirmed eligible tagIds, call create_task; no other mutation is available.
+- For one explicitly requested Inbox, exact Active Project, or exact eligible ordinary Action Group task creation, optionally with confirmed eligible tagIds, call create_task. For an explicitly requested fixed Project Skeleton in an already identified eligible Folder, use create_project_skeleton and follow its dedicated contract; no other mutation is available.
 
 Do not use a global snapshot for a single-object question. Do not infer completion history from current-state tools. Stop when one result is sufficient. Drill down selectively only when required information is missing; do not batch-expand Projects or Tasks or call all read tools for completeness.
 
@@ -39,7 +39,7 @@ For analytical answers, normally separate Confirmed facts, Analysis / inference,
 真正的能力与安全边界仍由 Server-side `personal-production` Profile 的注册表实现，而不是
 由 Instructions 保证；文档内容不能替代代码、测试或 Profile enforcement。即使客户端忽略
 提示，注册边界仍会阻止未公开调用，反之仅靠文档或提示也不能创建只读边界。该 Profile
-只公开五个 Domain read tools（含只读 `search_tags`）和一个受 feature flag 保护的 V4 create Tool，也不注册 Resources，因此不能沿用完整 Guide 中依赖
+只公开五个 Domain read tools（含只读 `search_tags`）和两个受 feature flag 保护的 mutation Tools（`create_task` 与 `create_project_skeleton`），也不注册 Resources 或 Prompts，因此不能沿用完整 Guide 中依赖
 `query_omnifocus` 发现候选对象的消歧流程。当前重名错误只返回错误码和通用消息，不提供
 候选列表，所以只能利用对话和错误中已有上下文，并请用户补充准确名称、ID 或区分信息，
 不能承诺列举 Tool 未返回的对象。
@@ -50,7 +50,7 @@ For analytical answers, normally separate Confirmed facts, Analysis / inference,
 Accepted ADR。
 
 `personal-production` 表示长期的精选个人生产能力集合。当前版本有五个 read tools（含
-`search_tags`）、一个受 global/Project/Tag/Parent feature flags 保护的 `create_task` V4 且无 Resources。代码默认 fail closed；P4-C/D/E 已通过，当前 loaded global=true、Project=true、Tag=true、Parent=true。mutation 仍受 ADR-006、实时 Project/Parent/Tag 验证、幂等 Ledger 和客户端确认约束。
+`search_tags`）和两个受 feature flags 保护的 mutation Tools：`create_task` V4 以及受独立 Skeleton gate 保护的 `create_project_skeleton`；Resources 和 Prompts absent。代码默认 fail closed；mutation 仍受对应 ADR、实时目标验证、幂等 Ledger、写后 verification 和客户端确认约束。Skeleton 的完整调用合同见 [`CREATE_PROJECT_SKELETON_AI_CALL_GUIDE.md`](CREATE_PROJECT_SKELETON_AI_CALL_GUIDE.md)。
 
 五个 read Tool 现在还通过 MCP `outputSchema` 声明结构化输出契约。成功响应同时提供
 经过运行时验证的 `structuredContent` 和兼容 JSON 文本 `content`；客户端进行机器处理时
