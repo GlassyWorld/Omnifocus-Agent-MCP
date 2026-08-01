@@ -1,42 +1,52 @@
 # 项目当前状态
 
-> 状态日期：2026-07-30
-> 本文件用途：记录当前仓库事实与能力边界，作为 Codex 和维护者的当前状态导航页。
-> 本文件不替代代码、测试、ADR、设计文档或验收记录。
+> 状态日期：2026-08-01
+> 本文件记录当前项目状态、已实现能力、当前约束、已知偏差和下一步工作，作为 Codex 和维护者的当前状态导航页。
+> 代码、注册测试和已接受 ADR 对实际行为具有更高权威性；本文件是有日期的状态摘要，不是不可变设计规范。
 
-## 真实状态判断顺序
+## 当前 checkout 与验证快照
 
-当文档之间出现冲突时，按以下顺序判断：
+以下信息是本次只读核对快照（2026-08-01）；本次未执行联网 `fetch`：
 
-1. 当前代码与测试
-2. 已接受 ADR 及其 amendment / 冻结契约
-3. 最新验收记录
-4. 当前状态文档
-5. 设计文档
-6. 历史草案、工程日志和过往讨论
+- 当前分支：`main`
+- 当前 `HEAD`：`008b41e79bd2a415eda112d6c08dc36bcbe9800b`
+- 本地 `origin/main` remote-tracking ref：`8aa593fc49c3a9e28b10d9917d3d65c78a8f6755`
+- 本次核对中，当前 `HEAD` 与本地 `origin/main` 不同。
+- `origin/main` 只表示本地已有的 remote-tracking ref，不表示本次已联网核验远端最新状态。
 
-不要直接把旧 Phase 文档中的限制理解为当前能力。旧文档可能描述的是当时的阶段边界，而不是当前生产状态。
+上述分支、引用和 commit 仅记录本次验证上下文，不构成长期固定的 production checkout、当前基线或能力定义。需要实时确认时，应使用 git 命令和运行时检查；能力仍以代码、注册测试及适用的已接受 ADR 为准。
 
-## 生产线、实验线与暂停工作
+## 当前生产 Profile 与能力模型
 
-### Production line
-
-- 当前 production checkout 为 `codex/create-project-skeleton-s5b-production-deployment`，S5C 文档收敛后 HEAD 为
-  `7313d1cfd189f75dcb465f172d91dc505424eb1d`；`origin/main` 仍是已发布的 V4 收敛基线，未被本阶段修改。
-- 当前 production `personal-production` surface 是五个 read Tools 加两个受控 mutation Tools：
-  `create_task` 与 `create_project_skeleton`，共 7 个 Tool；Resources 与 Prompts 均 absent。
-- `create_project_skeleton` 已通过正式 Connector/Tunnel/production Server Canary：首次调用与同 key
-  replay 均 success，replay 返回同一组 canonical identities，固定结构为 1 Project、2 个 parallel
-  Action Groups 与 2 个 starter Actions（共 5 个对象，上限 11）。
-- 当前 production runtime 的 `OMNIFOCUS_CREATE_TASK_ENABLED=true` 与
-  `OMNIFOCUS_CREATE_PROJECT_SKELETON_ENABLED=true` 均已加载；实际 loaded flags、Tunnel 和
-  OmniFocus 状态仍必须单独实时验证。
-- S5C 已完成：production gate 已开启，状态、AI 调用规范、README/导航、ADR、Tunnel runbook 与
-  历史语境标记已按当前 7-Tool surface 收敛；完整 Skeleton 合同见
+- 当前生产 Profile：`personal-production`
+- 默认注册 5 个 read tools 与 `create_task`，共 6 个 Tool。
+- `create_project_skeleton` 已在代码中实现，但仅当
+  `OMNIFOCUS_CREATE_PROJECT_SKELETON_ENABLED === "true"` 时注册；该 gate 开启后，Tool 总数为 7。
+- `create_project_skeleton` 的实际写入还受共享 `OMNIFOCUS_CREATE_TASK_ENABLED === "true"` mutation gate、handler 校验、Ledger、lock 和 verification 约束。Tool 被注册不等于任意部署已经开启写入。
+- `personal-production` 不暴露 Resources；具体注册集合以
+  `src/serverRegistration.ts` 和 `src/serverRegistration.test.ts` 为准。
+- Skeleton 的完整 schema 和调用示例见
   [`CREATE_PROJECT_SKELETON_AI_CALL_GUIDE.md`](./integration/CREATE_PROJECT_SKELETON_AI_CALL_GUIDE.md)。
-- 本文件描述代码/测试事实；Tunnel、LaunchAgent、loaded flags 和真实 OmniFocus 状态必须单独实时验证。
 
-### Experimental line
+当前仓库代码不等于某个实际客户端或生产运行时的已加载状态。Tunnel、LaunchAgent、loaded flags 和真实 OmniFocus 状态必须单独实时验证。
+
+## 历史里程碑、实验线与暂停工作
+
+### 已完成里程碑（历史阶段）
+
+- `create_task` Phase 1 Inbox
+- Phase 2B Project placement
+- Phase T1 Tag discovery
+- Phase T2 Tag assignment
+- Phase 4 Parent Task placement production enablement
+- S5A `create_project_skeleton` Tool registration
+- S5B production Connector/Tunnel Canary 与同 key idempotent replay
+- S5B same-folder Project conflict reader native collection 修复与 production deployment
+- S5C production enablement、仓库盘点与文档 reconciliation
+
+S5A、S5B、S5C 和 Phase 4 是已完成的历史阶段名称；它们不代表当前分支名、当前 checkout 或所有部署的实时状态。
+
+### 实验线
 
 - 当前规范实验入口是四个本地 annotated tags：
   `experiment/tree-v5-phase3`（`632612804bc381d5146f79bc947cb4aa1f11f018`）、
@@ -53,11 +63,11 @@
 - 这些本地 tags、固定 SHA 与审计 branch 都不是 `origin/main`，不是生产部署授权，也不改变本文件所述生产 surface。
 - 入口、checkpoint 和重新开启条件见 [`TREE_V5_EXPERIMENT_ARCHIVE.md`](./history/TREE_V5_EXPERIMENT_ARCHIVE.md)。
 
-### Paused work
+### 暂停或未授权工作
 
 在新的用户价值决策前，不实施：P3 six-Tool generation receipts、receipt hash chain、HMAC Tool-input fingerprints、Tunnel-generation forensic binding、P5-specific runtime、Phase 6-P 或 generic arbitrary-topology Canary engine。
 
-重新开启必须先说明具体日常需求、使用频率、V4 单任务创建为何不足、维护成本、生产安全边界与最小实现范围。
+重新开启必须先说明具体日常需求、使用频率、现有单任务创建能力为何不足、维护成本、生产安全边界与最小实现范围。
 
 ## 当前 Profile 选择
 
@@ -72,15 +82,9 @@ Profile 选择逻辑由代码定义，修改文档前必须重新确认。
   - `upstream-full`
 - `src/serverRegistration.ts` 负责根据选定 Profile 注册对应 Tool 和 Resource
 
-## 当前生产 Profile
+## 当前生产 Tool surface
 
-当前生产 Profile：
-
-```text
-personal-production
-```
-
-当前 MCP surface：
+当前生产 Profile 为 `personal-production`。
 
 Read tools：
 
@@ -90,13 +94,16 @@ Read tools：
 - `get_lean_snapshot`
 - `search_tags`
 
-Mutation tools：
+默认 mutation tool：
 
 - `create_task`
-- `create_project_skeleton`
 
-当前两个 mutation Tool 都是 request-scoped、显式授权、受 server-side gate、strict schema、Ledger、
-shared mutation lock、exact readback 与 verifier 保护的有限能力；不存在 generic batch CRUD。
+条件 mutation tool：
+
+- `create_project_skeleton`（独立 Skeleton gate 开启时）
+
+当前 mutation tools 都是 request-scoped、显式授权、受 server-side gate、strict schema、Ledger、shared
+mutation lock、exact readback 与 verifier 保护的有限能力；不存在 generic batch CRUD。
 
 Resources：
 
@@ -123,6 +130,7 @@ Domain read 能力：
 - exact Active Project placement
 - existing Active Tag assignment by canonical ID
 - ordinary parent placement where parent kind is Action Group
+- `create_project_skeleton` 固定 Project Skeleton 创建能力；该能力受独立 registration gate 和共享 mutation gate 控制，详细调用契约见专用指南。
 
 `create_task` 当前支持的任务字段包括：
 
@@ -176,34 +184,14 @@ Domain read 能力：
 - batch CRUD
 - generic mutation executor
 
-## 当前 Phase 状态
+## 当前仓库协作约束
 
-已完成：
+- 根目录 `AGENTS.md` 已纳入版本控制，是当前仓库级 Codex / Agent 协作约束的一部分。
+- 开始修改前必须读取并遵守 `AGENTS.md`，同时按其要求读取本文件、`docs/SOURCE_MAP.md` 和相关事实来源。
+- `AGENTS.md` 承载长期稳定的工作护栏，不替代代码、测试、Tool schema、ADR 或当前状态核对。
+- “Codex 协作规则固化”不再是“创建 `AGENTS.md`”这一未来规划；后续若有工作，只应具体描述为规则维护、审查或必要的范围修订。
 
-- `create_task` Phase 1 Inbox
-- Phase 2B Project placement
-- Phase T1 Tag discovery
-- Phase T2 Tag assignment
-- Phase 4 Parent Task placement production enablement
-- S5A `create_project_skeleton` Tool registration
-- S5B production Connector/Tunnel Canary 与同 key idempotent replay
-- S5B same-folder Project conflict reader native collection 修复与 production deployment
-
-当前进行中：
-
-- 无（S5C production enablement、仓库盘点与文档 reconciliation 已完成）
-
-明确阶段状态：
-
-- S5A — COMPLETE
-- S5B — COMPLETE
-- S5C — COMPLETE
-- S6 — NOT STARTED
-
-可作为后续规划，但未作为当前仓库约束：
-
-- Codex 协作规则固化
-- `AGENTS.md`
+当前没有已批准的进行中开发阶段。未来 Phase 或 S6 规划只有在获得明确范围和设计评审后，才应写入当前工作状态。
 
 ## 明确暂缓或未授权
 
@@ -229,6 +217,7 @@ Project Skeleton，不创建 Folder，不支持 `create_tasks`、任意拓扑、
 
 修改生产能力前，至少阅读：
 
+- `AGENTS.md`
 - 本文件
 - `docs/SOURCE_MAP.md`
 - 相关 ADR
@@ -269,5 +258,8 @@ git diff --check
 - 某个 Phase 从设计进入已验收实现
 - 生产 enablement 或 rollback 改变当前能力
 - 默认 Profile 或 profile selection 逻辑变化
+- `AGENTS.md` 的适用范围、长期协作护栏或必读文件规则变化
+- gated capability 的注册条件、共享 mutation gate 或实际能力边界变化
 
 不要在本文件中放入详细 Phase 历史。详细证据应保留在 ADR、设计文档、验收记录和工程日志中。
+分支、`HEAD`、remote-tracking ref 和运行时 loaded flags 不作为本文件的永久维护字段；需要这些事实时，应重新执行 git 或运行时核对，并将具体 commit 仅作为带日期的验证快照记录。

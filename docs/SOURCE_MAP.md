@@ -1,33 +1,37 @@
 # 来源地图
 
 > 本文件用途：说明不同类型问题应优先去哪里验证。
-> 本文件是导航表，不是完整项目历史，也不替代代码、测试、ADR 或验收记录。
+> 本文件是证据导航，不是实时 checkout 状态页，也不替代代码、测试、ADR 或验收记录。
 
 ## 文件职责分层
 
-- `AGENTS.md`：Codex 进入仓库后应如何工作。
+- `AGENTS.md`：当前仓库级 Codex / Agent 协作约束，以及修改前的工作护栏。
 - `docs/PROJECT_STATUS.md`：当前项目是什么状态。
 - `docs/SOURCE_MAP.md`：遇到问题应去哪里找证据。
-- ADR：为什么这样设计。
-- Design docs：具体设计和阶段验收。
-- Code + Tests：最终事实来源。
+- Accepted ADR：为什么这样设计，以及哪些契约已经被接受或修订。
+- `src/serverInstructions.ts` 与 `docs/integration/`：GPT 路由和 Tool 调用说明。
+- Design docs / acceptance / audit snapshots：具体设计、阶段验收和历史追溯。
+- Code + Tests：运行时行为、Tool schema 和注册集合的最终事实来源。
 
-## 真实状态判断顺序
+## 来源使用原则
 
-当来源之间出现冲突时，按以下顺序判断：
+按问题类型选择来源，而不是把所有文件当作同一种权威：
 
-1. 当前代码与测试
-2. 已接受 ADR 及其 amendment / 冻结契约
-3. 最新验收记录
-4. `docs/PROJECT_STATUS.md`
-5. 设计文档
-6. 历史草案、工程日志和过往讨论
+- 运行时行为、Tool schema、注册集合和 gate：先看代码与测试。
+- Agent 如何修改仓库：读取 `AGENTS.md`；它约束协作方式，不替代运行时事实。
+- 架构理由和冻结契约：看已接受 ADR 及其 amendment。
+- 当前项目状态摘要：看 `docs/PROJECT_STATUS.md`，并回到代码和测试核实关键能力。
+- GPT 路由和调用流程：看 `src/serverInstructions.ts` 与当前集成指南。
+- 历史阶段、设计过程和审计背景：看 design docs、acceptance docs 和历史快照；它们不自动代表当前能力。
 
-历史文档用于解释决策背景，不自动代表当前能力。
+发生冲突时，当前代码与测试优先判断实际行为；`AGENTS.md` 的仓库协作规则在其适用范围内优先于普通流程说明。
 
-## 生产与实验导航
+## 当前能力与历史导航
 
-- **Current production truth**：当前 production checkout 的 `src/serverRegistration.ts`、`src/serverRegistration.test.ts`、`src/tools/definitions/createTask.ts`、`src/tools/definitions/createProjectSkeleton.ts` 与 `docs/PROJECT_STATUS.md`；`origin/main` 仍是收敛前 V4 基线，不自动代表当前外部 LaunchAgent 已加载的 S5C gate。
+- **Current production capability**：`src/serverRegistration.ts`、`src/serverRegistration.test.ts`、相关 Tool definition、feature gate 和 `src/serverInstructions.ts`；`docs/PROJECT_STATUS.md` 提供带日期的状态摘要。
+- 默认 `personal-production` 注册 5 个 read tools 和 `create_task`，共 6 个 Tool。
+- `create_project_skeleton` 是 gated 第 7 个 Tool，仅当 `OMNIFOCUS_CREATE_PROJECT_SKELETON_ENABLED === "true"` 时注册；注册不等于某部署已开启共享 mutation gate 或实际写入。
+- 分支、`HEAD` 和 remote-tracking ref 属于仓库运行时事实，应通过 git 命令核对；本文件不把某个 commit 永久定义为当前 checkout，也不假设本地 `origin/main` 是远端最新状态。
 - **Architecture decisions**：ADR-001、ADR-005、ADR-006；ADR-006 的 V1 主体是历史设计，必须先读其 current-state summary/amendment。
 - **Historical acceptance**：`docs/design/create-task/` 的 Phase acceptance 文档，仅证明其记录日期的验收。
 - **Experimental archive**：[`docs/history/TREE_V5_EXPERIMENT_ARCHIVE.md`](./history/TREE_V5_EXPERIMENT_ARCHIVE.md)、
@@ -35,20 +39,23 @@
   `archive/local-main-before-convergence-20260728-6326128` 审计 branch；不代表 production
   runtime，也不是部署授权。旧 `archive/*` branch 名称若出现在历史审计或设计记录中，只说明当时事实。
 
+Architecture Audit、旧 Phase 设计和其他快照只用于历史追溯；需要当前 Tool 数量、schema、gate 或生产能力时，必须转向代码、注册测试和当前集成指南。
+
 ## 问题类型与权威来源
 
 | 问题 | 优先查看 | 辅助来源 | 说明 |
 |---|---|---|---|
 | 当前 `personal-production` Tool 数量 | `src/serverRegistration.test.ts` | `src/serverRegistration.ts`、`docs/PROJECT_STATUS.md` | 注册测试是最快的精确验证入口。 |
 | 当前 Resource 边界 | `src/serverRegistration.test.ts` | `src/serverRegistration.ts` | `personal-production` 当前不暴露 Resources。 |
+| 仓库级 Agent 协作约束 | `AGENTS.md` | `docs/PROJECT_STATUS.md` | 修改仓库前读取；不替代代码、测试或 Tool schema。 |
 | 新增、删除或修改 MCP Tool | `src/serverRegistration.ts` | `src/serverRegistration.test.ts`、相关 Tool definition | Tool surface 变化必须从 registration 和精确集合测试开始确认。 |
 | 当前 Profile 选择逻辑 | `src/config/serverProfile.ts` | `src/config/serverProfile.test.ts` | 默认行为由 resolver 代码定义。 |
 | Domain-first 架构原则 | `docs/architecture/decisions/ADR-001-domain-first-architecture.md` | `docs/DEVELOPMENT.md`、`src/domain/**` | 不绕过 Adapter / Domain / Mapper 边界。 |
 | AI 与 mutation 边界 | `docs/architecture/decisions/ADR-005-ai-boundary.md` | `src/serverInstructions.ts`、相关测试 | 分析、建议、计划不等于 mutation 授权。 |
-| `create_task` 总体契约 | `src/tools/definitions/createTask.ts`、`src/serverRegistration.test.ts` | `docs/architecture/decisions/ADR-006-controlled-create-task-v1.md` + amendments | ADR-006 包含历史 V1 文本；current V4 必须由代码/测试先行判断。 |
+| `create_task` 总体契约 | `src/tools/definitions/createTask.ts`、`src/serverRegistration.test.ts` | `docs/architecture/decisions/ADR-006-controlled-create-task-v1.md` + amendments | ADR-006 包含历史 V1 文本；当前 public contract 必须由代码/测试先行判断。 |
 | `create_task` 当前 public schema | `src/tools/definitions/createTask.ts` | `src/domain/taskCreation/*Schemas.ts`、`src/serverRegistration.test.ts` | wire schema 必须保持 strict 且 client-visible。 |
 | `create_task` runtime 行为 | `src/domain/taskCreation/` | Ledger、verifier、service、primitive tests | 保持 feature gates、Ledger、lock、verification、错误语义。 |
-| `create_project_skeleton` 总体契约 | `src/tools/definitions/createProjectSkeleton.ts`、`src/serverRegistration.test.ts` | `src/domain/projectSkeleton/`、S5B acceptance/AI guide | 固定 Project + 1–5 Groups + 每组一个 starter；已有 Folder canonical identity；总对象数上限 11。 |
+| `create_project_skeleton` 总体契约 | `src/tools/definitions/createProjectSkeleton.ts`、`src/serverRegistration.test.ts` | [`CREATE_PROJECT_SKELETON_AI_CALL_GUIDE.md`](./integration/CREATE_PROJECT_SKELETON_AI_CALL_GUIDE.md)、`src/domain/projectSkeleton/` | 当前调用契约以代码和专用指南为准；S5B acceptance 仅作历史验收记录。 |
 | `create_project_skeleton` runtime 行为 | `src/domain/projectSkeleton/` | Ledger、verifier、service、primitive tests | 保持 Skeleton gate、same-folder conflict、mutation lock、readback verification 与 replay 语义。 |
 | mutation error semantics | `src/domain/taskCreation/createTaskErrors.ts` | Ledger、verifier、service tests | 重点确认 `mayHaveWritten`、`retrySafe`、fail-closed、partial success 和 replay 语义。 |
 | Tag discovery | `src/domain/tag/**` | `src/tools/definitions/searchTags.ts`、相关测试 | `search_tags` 是只读发现，不是写入授权。 |
@@ -65,6 +72,7 @@
 先阅读：
 
 - `docs/PROJECT_STATUS.md`
+- `AGENTS.md`
 - `src/serverRegistration.ts`
 - `src/serverRegistration.test.ts`
 - 相关 Tool definition
@@ -81,6 +89,7 @@
 先阅读：
 
 - `docs/PROJECT_STATUS.md`
+- `AGENTS.md`
 - `docs/architecture/decisions/ADR-006-controlled-create-task-v1.md` + accepted amendments
 - `docs/design/create-task/README.md`
 - `src/tools/definitions/createTask.ts`
@@ -101,6 +110,7 @@
 先阅读：
 
 - `docs/PROJECT_STATUS.md`
+- `AGENTS.md`
 - `docs/SOURCE_MAP.md`
 - 相关 ADR
 - 相关 design / acceptance docs
@@ -144,14 +154,16 @@
 
 ## 当前关键事实摘要
 
-截至 `docs/PROJECT_STATUS.md` 记录日期：
+截至 `docs/PROJECT_STATUS.md` 记录的状态日期：
 
 - `personal-production` 是当前生产 Profile。
 - `personal-production` 当前暴露五个 read tools。
-- `personal-production` 当前暴露两个 mutation tools：`create_task`、`create_project_skeleton`。
-- `create_task` 与 `create_project_skeleton` 是当前 production 暴露的两个受控 mutation capabilities。
+- 默认 `personal-production` 暴露一个 mutation tool：`create_task`，共 6 个 Tool。
+- `create_project_skeleton` 是独立 gate 开启后注册的第 7 个 Tool，也是当前受控 mutation capability；它不是无条件默认能力。
+- Tool 注册、共享 mutation gate 和某个实际部署的 loaded flags 是三个不同事实，必须分别核对。
 - `create_task` 支持在创建阶段写入 task note。
 - `personal-production` 当前不暴露 Resources。
+- 根目录 `AGENTS.md` 已存在并纳入版本控制，是当前仓库协作约束，不是未来规划。
 - `upstream-full` 保留更宽的 upstream-compatible surface，但必须显式选择。
 - Phase 4 Parent Task placement production enablement 已记录为完成。
 - Parent placement 完成不授权 generic CRUD、名称解析、模糊匹配、fallback、edit、move、complete、delete、batch、repeat 或 notifications。
@@ -173,6 +185,6 @@
 - Tool / Resource / Profile 边界变化
 - 某个旧文档被明确 supersede
 - `docs/PROJECT_STATUS.md` 的结构或职责变化
-- 未来 `AGENTS.md` 引入新的必读顺序
+- `AGENTS.md` 的适用范围、长期协作护栏或必读文件规则变化
 
 保持本文件短小。详细证据应放在 ADR、设计文档、验收记录和工程日志中。
