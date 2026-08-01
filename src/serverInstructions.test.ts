@@ -106,8 +106,9 @@ describe("getServerInstructions", () => {
       OMNIFOCUS_CREATE_PROJECT_SKELETON_ENABLED: "true",
     });
 
-    expect(disabled).not.toContain("create_project_skeleton");
-    expect(disabled).toContain("No other mutation capability is registered");
+    expect(disabled).toContain("create_project_skeleton feature gate is disabled");
+    expect(disabled).toContain("create_task remains registered");
+    expect(disabled).toContain("OMNIFOCUS_CREATE_TASK_ENABLED");
     for (const requiredGuidance of [
       "create_project_skeleton",
       "fixed Project-initialization mutation",

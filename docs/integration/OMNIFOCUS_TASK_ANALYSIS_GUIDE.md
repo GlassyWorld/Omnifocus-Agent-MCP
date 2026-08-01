@@ -26,12 +26,20 @@ Read tools：
 - `get_lean_snapshot`
 - `search_tags`
 
-Mutation capability：
+默认 mutation capability：
 
 - `create_task`
-- `create_project_skeleton`
 
-当前 `personal-production` 暴露两个受控 mutation capability：`create_task` 和 `create_project_skeleton`。前者处理单个 Task；后者只处理已有 Folder 下的固定 Project Skeleton，不能替代通用 Task 创建。当前不暴露 Resources 或 Prompts。
+条件 mutation capability：
+
+- `create_project_skeleton`：仅在 `OMNIFOCUS_CREATE_PROJECT_SKELETON_ENABLED === "true"` 时注册。
+
+因此，`personal-production` 默认是 5 个 read tools 加 `create_task`，共 6 个 Tool；Skeleton gate
+开启且 Tool 已被当前客户端发现时增加第 7 个 Tool。`create_task` 与 `create_project_skeleton` 都是
+受控 mutation，但后者还受共享 mutation gate `OMNIFOCUS_CREATE_TASK_ENABLED === "true"` 影响；Tool
+被注册不代表本次写入一定允许。前者处理
+单个 Task；后者只处理已有 Folder 下的固定 Project Skeleton，不能替代通用 Task 创建。当前不暴露
+Resources 或 Prompts。
 
 本指南只覆盖 `personal-production`。`upstream-full` 中存在的 generic reads、Resources 和 legacy mutation tools 不代表当前生产默认能力。
 
@@ -71,7 +79,9 @@ GPT 不可以自动：
 
 ### Explicit authorization required
 
-只有用户明确要求创建一个 OmniFocus Task 时，才可以进入 `create_task` 流程。
+只有用户明确要求创建一个 OmniFocus Task 时，才可以进入 `create_task` 流程。只有用户明确要求在
+已有 Folder 中创建固定 Project Skeleton 时，才可以考虑 `create_project_skeleton` 流程；两者不能
+由分析、计划或推断相互替代。
 
 明确创建请求示例：
 
@@ -94,7 +104,7 @@ GPT 不可以自动：
 
 能力边界由 server-side profile registration、runtime feature gates、Tool schema、Ledger、verification 和 error semantics 共同保证。客户端指令只能帮助路由，不能替代服务端边界。
 
-如果 `create_task` 返回 `write_disabled` 或其他失败结果，应按返回结果说明，不得声称已经创建。
+如果任一 mutation 返回 `write_disabled` 或其他失败结果，应按返回结果说明，不得声称已经创建。
 
 ## 3. Input Classification
 
@@ -114,7 +124,7 @@ GPT 不可以自动：
 处理方式：
 
 - 使用 read tool。
-- 不调用 `create_task`。
+- 不调用任何 mutation Tool。
 
 ### Task analysis request
 
@@ -145,7 +155,7 @@ GPT 不可以自动：
 处理方式：
 
 - 可以输出建议和草案。
-- 不调用 `create_task`，除非用户随后明确要求创建某一个 Task。
+- 不调用任何 mutation Tool，除非用户随后明确要求创建某一个 Task 或固定 Project Skeleton。
 
 ### Explicit creation request
 
@@ -164,6 +174,25 @@ GPT 不可以自动：
 - 只能创建一个 Task。
 - destination 必须明确。
 - 任何 Project / Parent / Tag identity 必须 fresh read。
+
+### Project Skeleton creation request
+
+用户明确要求在已有 Folder 中创建一个带固定 Action Group 和 starter Action 结构的 Project Skeleton。
+
+示例：
+
+- “在已经确认的 Folder 中创建一个带两个 Action Group 的项目骨架。”
+- “按确认的结构创建这个 Project Skeleton。”
+
+处理方式：
+
+- 这是独立于单 Task 的 mutation 路由，不适用本指南的单 Task schema、Project/Parent placement
+  和一次一个 Task 规则。
+- 只有当当前客户端实际发现 `create_project_skeleton` 时，才转到专用的
+  [`CREATE_PROJECT_SKELETON_AI_CALL_GUIDE.md`](CREATE_PROJECT_SKELETON_AI_CALL_GUIDE.md)。
+- 如果 Tool 未被发现，说明当前客户端不可用；不得伪造调用、退回 `create_task`，也不得拼接多个
+  `create_task` 调用模拟 Project Skeleton。
+- 如果用户只是要求分析结构、给出规划或拆解建议，不调用任何 mutation Tool。
 
 ## 4. Read-First Workflow
 
@@ -649,12 +678,21 @@ mayHaveWritten=true
 - `src/domain/taskCreation/`
 - Ledger / idempotency / verifier / protocol tests
 
+涉及 Project Skeleton 路由时，额外检查：
+
+- `docs/integration/CREATE_PROJECT_SKELETON_AI_CALL_GUIDE.md`
+- `src/config/createProjectSkeletonFeatureFlag.ts`
+- `src/tools/definitions/createProjectSkeleton.ts`
+- `src/domain/projectSkeleton/`
+- Skeleton registration、Ledger、verifier 和 protocol tests
+
 ### Update triggers
 
 以下情况必须更新本指南：
 
 - `personal-production` Tool surface 变化。
 - `create_task` schema 或语义变化。
+- `create_project_skeleton` 注册 gate、schema 或路由语义变化。
 - 新增或移除 allowed destination。
 - Tag、Project 或 Parent identity 规则变化。
 - `mayHaveWritten`、`retrySafe`、Ledger、verification 或 fail-closed 行为变化。

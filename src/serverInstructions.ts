@@ -56,5 +56,5 @@ export function getServerInstructions(
   if (profile !== "personal-production") return UPSTREAM_FULL_INSTRUCTIONS;
   return isCreateProjectSkeletonEnabled(env)
     ? `${PERSONAL_PRODUCTION_INSTRUCTIONS}${CREATE_PROJECT_SKELETON_INSTRUCTIONS}`
-    : `${PERSONAL_PRODUCTION_INSTRUCTIONS}\n\nNo other mutation capability is registered in this Profile.`;
+    : `${PERSONAL_PRODUCTION_INSTRUCTIONS}\n\nThe create_project_skeleton feature gate is disabled, so create_project_skeleton is not registered in this Profile. create_task remains registered, but its write behavior is separately controlled by OMNIFOCUS_CREATE_TASK_ENABLED.`;
 }

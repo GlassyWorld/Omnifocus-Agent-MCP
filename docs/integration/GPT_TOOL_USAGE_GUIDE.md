@@ -1,6 +1,6 @@
 # GPT Tool Usage Guide
 
-> 当前状态提示（2026-07-30）：`personal-production` 当前为五个 read Tools 加 `create_task` 与 `create_project_skeleton`，Resources/Prompts absent。Skeleton 的完整请求、确认、幂等和错误处理规范见 [`CREATE_PROJECT_SKELETON_AI_CALL_GUIDE.md`](./CREATE_PROJECT_SKELETON_AI_CALL_GUIDE.md)；本文保留通用 read 路由与事实/推断边界，不复制该合同。
+> 当前能力模型（按代码与注册测试核对）：`personal-production` 默认提供 5 个 read Tools 和 `create_task`；`create_project_skeleton` 是受独立 feature gate 控制的条件 mutation capability。Skeleton 的完整请求、确认、幂等和错误处理规范见 [`CREATE_PROJECT_SKELETON_AI_CALL_GUIDE.md`](./CREATE_PROJECT_SKELETON_AI_CALL_GUIDE.md)；本文保留通用 read 路由与 mutation 路由边界，不复制该合同。
 
 该文档是 GPT / AI Agent 的工具选择与调用编排指南。
 
@@ -18,10 +18,11 @@
 | 项目 | 审计基线 |
 |---|---|
 | Repository | `GlassyWorld/Omnifocus-Agent-MCP`（`https://github.com/GlassyWorld/Omnifocus-Agent-MCP`） |
-| Code baseline | `789a0a51ef649c5c25d808109d87ab3a523a40dc`（`main`） |
+| Code baseline | `1c231a855c9f9d5a972dd5b55cf8742919ae843e`（本次核对的仓库 HEAD） |
+| Verification date | `2026-08-01` |
 | Architecture label | `v1.0-personalized` |
 
-本指南中的 Tool surface、Domain Contract 和语义规则均以该 code baseline 为验证对象。Architecture label 是个人化架构版本标识，不替代 `package.json` 中的 upstream package version `1.9.2`。
+本表是本次文档核对的历史快照，不是永久的当前 HEAD 约束。后续代码或注册条件变化时，应重新核对代码和测试。Architecture label 是个人化架构版本标识，不替代 `package.json` 中的 upstream package version `1.9.2`。
 
 ---
 
@@ -50,12 +51,11 @@ OMNIFOCUS_MCP_PROFILE=upstream-full
 ```
 
 未设置或设置为空时安全默认进入 `personal-production`；`upstream-full` 只能显式启用。
-本指南对 generic tools、mutation tools 和 Resources 的分类描述的是仓库完整 surface；在
-仓库中的 `personal-production` 注册集合包含五个 Domain reads（含只读 `search_tags`）和 ADR-006
-的 `create_task` V4；后者由 global/Project/Tag/Parent 四层 flag fail closed。V4 build、ChatGPT App
-Refresh、禁写客户端门禁、Parent Canary 与正式启用已通过；当前 loaded
-global=true、Project=true、Tag=true、Parent=true。该限制是 Server-side enforcement，
-不是客户端 allowlist。
+本指南对 generic tools、mutation tools 和 Resources 的分类描述的是仓库完整 surface；`personal-production`
+默认注册五个 Domain reads（含只读 `search_tags`）和 `create_task`，共 6 个 Tool。只有运行环境将
+`OMNIFOCUS_CREATE_PROJECT_SKELETON_ENABLED` 精确设置为字符串 `"true"` 时，才额外注册
+`create_project_skeleton`，共 7 个 Tool。Tool 是否实际出现在当前客户端 surface，以及共享 mutation gate
+是否允许本次写入，必须分别从当前 Tool discovery 和返回结果确认；不能仅凭仓库文档断言实际部署已开启。
 
 ---
 
@@ -72,16 +72,19 @@ Domain Tool 提供稳定事实视图，不直接给出最终判断。AI 可以�
 
 自动写入不属于默认分析流程。分析结果不得自动触发 Task/Project 的创建、编辑、移动、完成或删除。
 
-当前个性化核心 Tool 为：
+当前个性化 read Tool 为：
 
 1. `get_lean_snapshot`
 2. `get_project`
 3. `get_task`
 4. `get_completed_since`
 5. `search_tags`（只读发现既有 Tag；默认 Active；完整 path 消歧）
-6. `create_task` V4（仅显式 Inbox、exact Active Project 或 freshly-read exact eligible ordinary Action Group 创建；可选 1–5 个既有 eligible Tag canonical IDs；代码默认仍 fail closed）
+受控 mutation 能力按条件分为：
 
-五个 read tools 应优先于 upstream generic interfaces。`create_task` 不参与分析，只处理用户明确授权的单个 Inbox、exact Active Project 或 eligible ordinary Action Group 创建请求；Project 与 Parent 目标必须先经 fresh read 绑定 canonical ID，tagged intent 必须先经 fresh `search_tags`、完整 path 确认并只提交 canonical IDs。Leaf Action parent、Project Root parent、repeat、notification、batch、edit、move/reparent、complete、delete 等其他要求仍不支持。
+- 默认 `create_task`：仅处理用户明确授权的单个 Task 创建。
+- 条件 `create_project_skeleton`：仅在独立 Skeleton gate 开启并被客户端发现时，处理用户明确授权的固定 Project Skeleton 创建；详细合同见 [`CREATE_PROJECT_SKELETON_AI_CALL_GUIDE.md`](./CREATE_PROJECT_SKELETON_AI_CALL_GUIDE.md)。
+
+五个 read tools 应优先于 upstream generic interfaces。`create_task` 不参与分析，只处理用户明确授权的单个 Inbox、exact Active Project 或 eligible ordinary Action Group 创建请求；其 Project、Parent、Tag fresh binding、日期、note 和 readiness 规则只适用于 `create_task`。`create_project_skeleton` 不适用单 Task schema、Project/Parent placement 规则或“一次一个 Task”规则；识别为 Skeleton 请求时应转到专用指南。两种 mutation 都不支持通过分析推断授权、fallback 或未授权的批量替代。
 
 基本原则：
 
@@ -93,8 +96,9 @@ Domain Tool 提供稳定事实视图，不直接给出最终判断。AI 可以�
 
 ## 2. Tool Surface Classification
 
-`upstream-full` 实际注册 16 个 Tool。`personal-production` 当前注册五个 read Tool（四个
-Domain reads + `search_tags`）和一个受 feature flag 保护的 `create_task`，并且不注册 Resources。
+`upstream-full` 实际注册 16 个 Tool。`personal-production` 默认注册五个 read Tool（四个
+Domain reads + `search_tags`）和 `create_task`，并且不注册 Resources；Skeleton gate 开启时再注册
+`create_project_skeleton`。
 
 ### A. Personalized Domain Read Tools
 
@@ -157,11 +161,11 @@ Server 还注册了 6 个 MCP Resources，它们不是 Tool：
 - `omnifocus://project/{name}`
 - `omnifocus://perspective/{name}`
 
-Resource 可以作为补充上下文，但不能视为 `personal-production` 五个 read Tool 的替代接口。
+Resource 可以作为补充上下文，但不能视为 `personal-production` read Tool 或 mutation capability 的替代接口。
 
 ### C. Mutation Tools
 
-`src/server.ts` 实际注册以下 mutation tools：
+`upstream-full` 还注册以下 legacy mutation tools：
 
 - `add_omnifocus_task`
 - `add_project`
@@ -171,7 +175,7 @@ Resource 可以作为补充上下文，但不能视为 `personal-production` 五
 - `batch_remove_items`
 - `create_tag`
 
-这些 Tool：
+这些 legacy Tool：
 
 - 仍存在于 upstream-compatible Server。
 - 只在 `upstream-full` 注册，在当前 `personal-production` 中不可发现、不可调用。
@@ -179,18 +183,25 @@ Resource 可以作为补充上下文，但不能视为 `personal-production` 五
 - 不得因为 Snapshot、Attention、推断或建议而自动触发。
 - 只有用户明确提出具体写入请求时，才可视为新的 mutation request，进入独立的授权与确认流程。
 
-`personal-production` 是已实现的 Server-side curated capability boundary。`create_task` V4 只允许
+`personal-production` 是已实现的 Server-side curated capability boundary。默认的 `create_task` 只允许
 显式创建一个 Inbox Task、放入一个 freshly-read exact Active Project，或创建到一个
 freshly-read exact eligible ordinary Action Group，并可选添加 1–5 个
 freshly-discovered、ancestor-active、非互斥的既有 Tag canonical IDs；每个新意图使用新的 UUID
-`idempotencyKey`，透明 retry 复用同一 key。任一适用 flag 关闭时返回 `write_disabled` 且不得进入
-Ledger/JXA；其他 mutation 仍不可发现。分析或建议不构成 mutation authorization。Project、Parent
-和 Tag 不按名称或 path 解析，不自动创建；不能完整满足目标或 Tag 要求时不得 fallback 到 Inbox /
-Project、省略 `tagIds` 或静默创建无 Tag Task。
+`idempotencyKey`，透明 retry 复用同一 key。适用 flag 关闭时返回 `write_disabled` 且不得进入
+Ledger/JXA；分析或建议不构成 mutation authorization。Project、Parent 和 Tag 不按名称或 path
+解析，不自动创建；不能完整满足目标或 Tag 要求时不得 fallback 到 Inbox / Project、省略 `tagIds`
+或静默创建无 Tag Task。
+
+条件 `create_project_skeleton` 是独立 mutation 分支：只有它已出现在当前 Tool surface、用户明确要求
+创建固定 Project Skeleton、`name`、`destination` 中的 Folder canonical ID、`projectType`、`groups`
+和新的 `idempotencyKey` 均已明确，且 payload 满足专用 schema 时，才可调用。Tool 已注册不代表共享
+mutation gate `OMNIFOCUS_CREATE_TASK_ENABLED === "true"` 一定开启；返回 `write_disabled` 表示没有
+创建。若 Tool 未被发现，不得伪造调用、退回 `create_task` 模拟 Skeleton，或拼接多个 `create_task`
+作为未授权替代。
 
 ---
 
-## 3. Default Tool Routing
+## 3. Tool Routing: Default Reads and Conditional Mutations
 
 默认路由：
 
@@ -217,6 +228,10 @@ Project、省略 `tagIds` 或静默创建无 Tag Task。
     -> search_tags
     -> 确认完整 path 与 canonical ID 后 create_task
 
+用户明确要求在已有 Folder 中创建固定 Project Skeleton
+    -> 仅当当前 Tool surface 已发现 create_project_skeleton 时，按专用指南准备并调用 create_project_skeleton
+    -> 若 Tool 未发现，说明当前客户端不可用；不改用 create_task 或多个 Task 调用模拟
+
 用户要求 Domain Tool 无法表达的特定筛选
     -> personal-production 中澄清限制或请求导出/切换授权
     -> upstream-full 明确启用时可用 query_omnifocus
@@ -233,6 +248,19 @@ Project、省略 `tagIds` 或静默创建无 Tag Task。
 3. 只有首轮结果不能支持回答时才下钻。
 4. 下钻必须选择性进行，不批量展开全部 Project 或 Task。
 5. 当前状态、对象详情和历史完成应使用各自的 Domain read model，不相互猜测。
+
+### Mutation availability and result boundary
+
+- 客户端只能调用当前实际发现的 Tool。未发现 `create_project_skeleton` 时，不得伪造调用。
+- 单个 Task 的明确创建请求路由到 `create_task`；Project Skeleton 的明确创建请求路由到
+  `create_project_skeleton`，前提是该 Tool 已被发现并满足专用指南要求。
+- `create_project_skeleton` 不可用时，不得退回 `create_task` 模拟 Skeleton，也不得拼接多个
+  `create_task` 调用作为未授权批量替代。
+- 任一 mutation 返回 `write_disabled`，都必须说明没有创建；Tool 注册不等于共享 mutation gate
+  已开启。
+- 只有返回的成功结果才能声称写入完成；返回 `mayHaveWritten=true` 或部分/不确定结果时不得自动
+  用新 key 重试。replay 表示同一意图的重放，不是第二次创建。
+- `create_task` 的单 Task schema 和详细安全流程见 [`OMNIFOCUS_TASK_ANALYSIS_GUIDE.md`](./OMNIFOCUS_TASK_ANALYSIS_GUIDE.md)；Skeleton 的字段、容量和错误合同见 [`CREATE_PROJECT_SKELETON_AI_CALL_GUIDE.md`](./CREATE_PROJECT_SKELETON_AI_CALL_GUIDE.md)。
 
 ---
 
@@ -781,13 +809,30 @@ Owner 是从 direct provenance 推导的语义角色，不是 persisted object �
 预期：
 
 - 不因为前一步分析而自动写入。
-- 将其识别为新的显式 mutation request。
-- 进入未来独立授权、预览和确认流程。
-- 当前指南不自行执行或设计该 write workflow。
+- 将其识别为新的显式 mutation request，不把之前的建议列表自动扩展为 batch。
+- 如果用户明确指定一个 Task，进入 `create_task` 的单 Task readiness 和 fresh binding 流程。
+- 如果用户明确指定固定 Project Skeleton，且当前 Tool surface 已发现 `create_project_skeleton`，
+  转到专用 Skeleton 指南。
+- 如果请求要求多个 Task、编辑、移动、完成、删除或其他 unsupported capability，说明当前边界并
+  请求用户改为一个受支持的明确意图；不得静默拆成多个 mutation。
 
 ---
 
 ## 13. Maintenance Rules
+
+### Source files
+
+涉及 Tool surface、mutation 路由或 Skeleton gate 时，至少核对：
+
+- `src/serverRegistration.ts`
+- `src/serverRegistration.test.ts`
+- `src/serverInstructions.ts`
+- `src/config/createProjectSkeletonFeatureFlag.ts`
+- `src/tools/definitions/createTask.ts`
+- `src/tools/definitions/createProjectSkeleton.ts`
+- [`CHATGPT_APP_INSTRUCTIONS.md`](./CHATGPT_APP_INSTRUCTIONS.md)
+- [`OMNIFOCUS_TASK_ANALYSIS_GUIDE.md`](./OMNIFOCUS_TASK_ANALYSIS_GUIDE.md)
+- [`CREATE_PROJECT_SKELETON_AI_CALL_GUIDE.md`](./CREATE_PROJECT_SKELETON_AI_CALL_GUIDE.md)
 
 以下情况发生时必须更新本指南：
 
