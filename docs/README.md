@@ -10,6 +10,11 @@
 - [DEVELOPMENT.md](./DEVELOPMENT.md)：Domain Tool 分层、Raw Contract、测试验收和发布纪律。
 - [reorganization/](./reorganization/)：本次文件盘点、主题矩阵、冲突清单和实际整理方案。
 
+## OmniFocus-MCP v2
+
+- [v2 文档目录](./v2/README.md)：v2 已冻结产品需求与顶层架构、项目启动门禁，以及后续专项设计、计划和验收文档的统一入口。
+- v2 目标不代表当前生产能力；当前行为仍以代码、注册测试、Accepted ADR、PROJECT_STATUS 和 SOURCE_MAP 为准。
+
 ## 当前架构
 
 - [Architecture_Audit.md](./Architecture_Audit.md)：历史静态架构审计；当前 Tool surface 以 PROJECT_STATUS、注册测试和 Tool definitions 为准。

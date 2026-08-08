@@ -8,6 +8,7 @@
 - `AGENTS.md`：当前仓库级 Codex / Agent 协作约束，以及修改前的工作护栏。
 - `docs/PROJECT_STATUS.md`：当前项目是什么状态。
 - `docs/SOURCE_MAP.md`：遇到问题应去哪里找证据。
+- `docs/v2/TOP_LEVEL_ARCHITECTURE.md`：OmniFocus-MCP v2 已冻结的顶层架构基线。
 - Accepted ADR：为什么这样设计，以及哪些契约已经被接受或修订。
 - `src/serverInstructions.ts` 与 `docs/integration/`：GPT 路由和 Tool 调用说明。
 - Design docs / acceptance / audit snapshots：具体设计、阶段验收和历史追溯。
@@ -19,7 +20,8 @@
 
 - 运行时行为、Tool schema、注册集合和 gate：先看代码与测试。
 - Agent 如何修改仓库：读取 `AGENTS.md`；它约束协作方式，不替代运行时事实。
-- 架构理由和冻结契约：看已接受 ADR 及其 amendment。
+- v2 顶层系统组成、边界和依赖不变量：看已冻结的 `docs/v2/TOP_LEVEL_ARCHITECTURE.md`。
+- 具体架构理由和专项冻结契约：看适用的已接受 ADR 及其 amendment。
 - 当前项目状态摘要：看 `docs/PROJECT_STATUS.md`，并回到代码和测试核实关键能力。
 - GPT 路由和调用流程：看 `src/serverInstructions.ts` 与当前集成指南。
 - 历史阶段、设计过程和审计背景：看 design docs、acceptance docs 和历史快照；它们不自动代表当前能力。
@@ -33,6 +35,7 @@
 - `create_project_skeleton` 是 gated 第 7 个 Tool，仅当 `OMNIFOCUS_CREATE_PROJECT_SKELETON_ENABLED === "true"` 时注册；注册不等于某部署已开启共享 mutation gate 或实际写入。
 - 分支、`HEAD` 和 remote-tracking ref 属于仓库运行时事实，应通过 git 命令核对；本文件不把某个 commit 永久定义为当前 checkout，也不假设本地 `origin/main` 是远端最新状态。
 - **Architecture decisions**：ADR-001、ADR-005、ADR-006；ADR-006 的 V1 主体是历史设计，必须先读其 current-state summary/amendment。
+- **v2 target architecture**：[`docs/v2/TOP_LEVEL_ARCHITECTURE.md`](./v2/TOP_LEVEL_ARCHITECTURE.md) 是已冻结的 Top-Level Architecture Baseline V1.0；它定义目标架构不变量，不代表当前生产系统已完成实现。
 - **Historical acceptance**：`docs/design/create-task/` 的 Phase acceptance 文档，仅证明其记录日期的验收。
 - **Experimental archive**：[`docs/history/TREE_V5_EXPERIMENT_ARCHIVE.md`](./history/TREE_V5_EXPERIMENT_ARCHIVE.md)、
   四个本地 `experiment/*` annotated tags、其中记录的固定 commit SHA，以及唯一保留的
@@ -50,6 +53,7 @@ Architecture Audit、旧 Phase 设计和其他快照只用于历史追溯；需�
 | 仓库级 Agent 协作约束 | `AGENTS.md` | `docs/PROJECT_STATUS.md` | 修改仓库前读取；不替代代码、测试或 Tool schema。 |
 | 新增、删除或修改 MCP Tool | `src/serverRegistration.ts` | `src/serverRegistration.test.ts`、相关 Tool definition | Tool surface 变化必须从 registration 和精确集合测试开始确认。 |
 | 当前 Profile 选择逻辑 | `src/config/serverProfile.ts` | `src/config/serverProfile.test.ts` | 默认行为由 resolver 代码定义。 |
+| v2 顶层架构边界与依赖方向 | `docs/v2/TOP_LEVEL_ARCHITECTURE.md` | `docs/v2/SYSTEM_ARCHITECTURE_AND_DEPENDENCY.md`、适用的已接受 ADR | 顶层规范以冻结基线为准；信息全集用于完整语境与追溯。 |
 | Domain-first 架构原则 | `docs/architecture/decisions/ADR-001-domain-first-architecture.md` | `docs/DEVELOPMENT.md`、`src/domain/**` | 不绕过 Adapter / Domain / Mapper 边界。 |
 | AI 与 mutation 边界 | `docs/architecture/decisions/ADR-005-ai-boundary.md` | `src/serverInstructions.ts`、相关测试 | 分析、建议、计划不等于 mutation 授权。 |
 | `create_task` 总体契约 | `src/tools/definitions/createTask.ts`、`src/serverRegistration.test.ts` | `docs/architecture/decisions/ADR-006-controlled-create-task-v1.md` + amendments | ADR-006 包含历史 V1 文本；当前 public contract 必须由代码/测试先行判断。 |
