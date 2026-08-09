@@ -407,3 +407,86 @@ Product Requirements、Project Entry Criteria、架构信息全集和 Top-Level 
 - `65e7bd6` — `docs(v2): freeze product requirements and entry gate`
 - `29157b5` — `docs(v2): freeze architecture source of extraction`
 - `319c756` — `docs(v2): freeze top-level architecture and navigation`
+- `f96ab85` — `docs(control): establish v2 project control records`
+
+## PCR-012 — 确认 OmniFocus 维护完成并将项目门禁转为等待明确开始指令
+- Date: 2026-08-09
+- Phase: Phase 0 — Project Readiness
+- Type: Gate
+- Status: Maintenance Confirmed; Awaiting Explicit Start Instruction
+
+### Situation
+
+用户已明确确认完成当前 OmniFocus Tag 的大幅度精简和整体维护，并已创建 Persistent Priority 候选 Tag `P1`、`P2`、`P3`。原 PCR-003 与 PCR-010 记录的“等待用户完成维护”状态因此不再代表当前控制状态。
+
+### Judgment
+
+用户确认足以关闭维护等待项，但不等于仓库已经通过维护后的 fresh read 取得 exact canonical identities、层级和互斥规则。项目可以从“Maintenance Hold”转为等待用户主动开始，但不得把该状态转换解释为已具备 P2 代码实施授权。
+
+### Decision / Control Action
+
+将当前硬门禁修正为 `Awaiting Explicit Start Instruction`。收到明确开始指令后，首先执行只读 Tag/Priority preflight，核对 canonical facts 并冻结 Persistent Priority Tag contract；随后才能按 Read Walking Skeleton Readiness Plan 推进专项合同、工程基线、验收矩阵与 Readiness Review。
+
+明确开始指令只允许项目离开等待状态并启动 preflight。P2 仍须经过 `Implementation Readiness Review = Ready`、逐文件实施计划评审和用户对该计划的明确授权。
+
+### Basis
+
+- `Explicit Decision`：用户于 2026-08-09 明确确认 Tag 精简、OmniFocus 维护以及 `P1`、`P2`、`P3` 创建均已完成，并要求硬门禁改为等待其明确开始指令。
+- `Confirmed Fact`：当前仓库未保存维护后 fresh Tag facts、exact canonical identities 或已接受的 Priority exclusivity contract，因此这些项目只能标记为 preflight pending。
+
+### Expected Effect
+
+项目不再重复要求用户完成已经完成的维护，同时继续防止未经核对的 personal-vault identity 被固化为架构或 mutation 契约，并保持“准备就绪、项目开始和代码授权”三个控制事实相互独立。
+
+### Follow-up Verification
+
+收到明确开始指令后，重新只读获取 `P1`、`P2`、`P3` 及相关 Tag facts，记录未知项，冻结 Persistent Priority Tag contract，并更新 RG-05 和当前状态页。不得使用维护前缓存、旧对话或旧 canonical IDs 代替 fresh read。
+
+### Evidence
+
+- [Project Entry Criteria](../v2/PROJECT_ENTRY_CRITERIA.md) 第 2、3、6、7 节。
+- [Project Control Status](./PROJECT_CONTROL_STATUS.md) Current Phase、Baselines / Gates 与 Next Control Point。
+- Git `8341125` — `docs(v2): record completed OmniFocus maintenance and update entry gate`。
+
+## PCR-013 — 冻结 Read Walking Skeleton Readiness Plan 与 v2 Project Roadmap V1.0
+- Date: 2026-08-09
+- Phase: Planning Baseline
+- Type: Control
+- Status: Frozen
+
+### Situation
+
+Read Walking Skeleton 的实施准备路径和 v2 全项目阶段规划已经完成评审。两份草案此前尚未冻结，且路线图中的 `Project Entry → P2` 表达可能被误读为门禁通过即获得实施授权；P4 标题也可能被误读为安全核心已经实现。
+
+### Judgment
+
+两份规划已经足以作为后续专项设计和项目控制的稳定输入，但必须显式区分 planning baseline、readiness evidence、implementation authorization 和 implementation acceptance evidence。路线图节点名称也必须准确表达 P4 仍是设计与契约冻结阶段。
+
+### Decision / Control Action
+
+冻结：
+
+- `Read Walking Skeleton Implementation Readiness Plan V1.0`；
+- `OmniFocus-MCP v2 Project Roadmap V1.0`。
+
+路线图在 Project Entry 与 P2 之间显式加入 Implementation Readiness Review、实施计划评审和用户明确授权；P4 更名为 `Controlled Mutation 专项设计与安全核心契约冻结`。
+
+### Basis
+
+- `Explicit Decision`：用户于 2026-08-09 接受并要求冻结两份规划，同时明确要求修正 Project Entry 的授权含义和 P4 标题。
+- `Confirmed Fact`：Readiness Plan 已定义 Scoped Test Contract、v2 Read dependency closure、两类 Evidence 和 Tool Surface Progressive Freeze，但尚未完成 WP-02～WP-05，也未产生代码验收证据。
+
+### Expected Effect
+
+后续工作可以按稳定阶段和证据门禁推进，不会因为规划冻结、Project Entry 通过或 Acceptance Matrix 已定义而提前宣称代码已授权、已实现或已验收。
+
+### Follow-up Verification
+
+两份冻结文件已分别纳入可追踪 Git commit，当前状态页同步记录其哈希。任何实质性路线或 readiness 变化仍必须记录原因、影响并更新对应版本。
+
+### Evidence
+
+- [Read Walking Skeleton Implementation Readiness Plan V1.0](../v2/plans/READ_WALKING_SKELETON_IMPLEMENTATION_READINESS_PLAN.md) 第 5、8～11 节。
+- [V2 Project Roadmap V1.0](../v2/plans/V2_PROJECT_ROADMAP.md) 第 2～4、6、7 节。
+- Git `af830af` — `docs(v2): freeze read walking skeleton readiness plan`。
+- Git `ae9a56e` — `docs(v2): freeze project roadmap and navigation`。
