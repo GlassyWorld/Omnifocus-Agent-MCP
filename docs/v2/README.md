@@ -5,22 +5,28 @@
 ## 当前文件
 
 - [PRODUCT_REQUIREMENTS_BASELINE.md](./PRODUCT_REQUIREMENTS_BASELINE.md)：已冻结的 Product Requirements Baseline V1.0，是 v2 用户价值、产品原则、质量要求和范围边界的正式来源。
-- [PROJECT_ENTRY_CRITERIA.md](./PROJECT_ENTRY_CRITERIA.md)：Phase 0 项目启动门禁；用户已确认完成 Tag 大幅精简、OmniFocus 维护并创建 `P1`、`P2`、`P3`，当前等待明确开始指令。指令到达后先完成 fresh Tag facts、canonical identities 与 Priority contract 的只读 preflight，不自动进入代码实施。
+- [PROJECT_ENTRY_CRITERIA.md](./PROJECT_ENTRY_CRITERIA.md)：Phase 0 项目启动门禁；Tag/OmniFocus 维护及 Priority fresh-read preflight 已完成，Persistent Priority Tag Contract V1.0 已冻结。Project Entry 通过不等于代码实施授权。
 - [TOP_LEVEL_ARCHITECTURE.md](./TOP_LEVEL_ARCHITECTURE.md)：已冻结的 Top-Level Architecture Baseline V1.0；第 1～8 节是 v2 系统组成、三层边界、依赖方向、Canonical Fact 与能力组合边界的正式 `ARCH / Invariant` 来源。
 - [SYSTEM_ARCHITECTURE_AND_DEPENDENCY.md](./SYSTEM_ARCHITECTURE_AND_DEPENDENCY.md)：已冻结的 v2 架构设计信息全集 / Source of Extraction（提取源），保存系统组成、三层职责、依赖方向、读写主干、Canonical Fact、写入安全核心、候选方案和研究依据；它不是所有内容均具同等规范效力的单一架构契约。
+
+## 当前专项契约
+
+- [Persistent Priority Tag Contract V1.0](./contracts/PERSISTENT_PRIORITY_TAG_CONTRACT.md)：已冻结的 Persistent Priority 等级语义、`Priority / P1|P2|P3` canonical binding、互斥规则、fresh-read 验证和 drift fail-closed 边界。
 
 ## 当前设计计划
 
 - [Read Walking Skeleton Implementation Readiness Plan V1.0](./plans/READ_WALKING_SKELETON_IMPLEMENTATION_READINESS_PLAN.md)：已冻结的实施准备规划基线；从实际工程骨架反向倒推 Read 最小合同、工程基线、验收矩阵和 readiness gates，不授权代码实现。
-- [V2 Project Roadmap V1.0](./plans/V2_PROJECT_ROADMAP.md)：已冻结的项目路线图基线；说明从当前等待状态到 Read、Controlled Mutation、OPS、发布验收和项目完成的阶段、证据与授权门禁。
+- [V2 Project Roadmap V1.0](./plans/V2_PROJECT_ROADMAP.md)：已冻结的项目路线图基线；Project Entry preflight 已完成，下一控制点是获得明确范围后启动 Read 设计，后续阶段仍受 Readiness、实施计划和授权门禁约束。
 
 ## 冻结信息全集的使用规则
 
 `SYSTEM_ARCHITECTURE_AND_DEPENDENCY.md` 保持为冻结快照。后续不在其中继续追加或收敛设计；分类、提取、接受、否决和替代关系应记录在独立的提取索引、架构基线、专项契约、ADR 或 Adapter 设计中。后续正式接受的提取文档在其明确范围内承担规范职责，冻结信息全集继续承担完整背景与可追溯来源职责。
 
+其第 20 节保留 2026-08-08 冻结时的门禁状态，只作为历史快照，不用于判断当前 Project Entry 状态。当前门禁和下一控制点以 [PROJECT_ENTRY_CRITERIA.md](./PROJECT_ENTRY_CRITERIA.md) 与 [PROJECT_CONTROL_STATUS.md](../project-control/PROJECT_CONTROL_STATUS.md) 为准。
+
 ## 后续文件归档规则
 
-从 Product Requirements Baseline V1.0 冻结后产生的 v2 文档，应统一放在 `docs/v2/` 下。当前文件数量较少，暂时保持扁平结构；文档增加后，可以在本目录内按职责建立 `architecture/`、`design/`、`decisions/`、`plans/` 和 `acceptance/` 等子目录。
+从 Product Requirements Baseline V1.0 冻结后产生的 v2 文档，应统一放在 `docs/v2/` 下。当前已使用 `contracts/` 保存专项契约、`plans/` 保存规划基线；后续可按职责增加 `architecture/`、`design/`、`decisions/` 和 `acceptance/` 等子目录。
 
 后续文档必须保持以下关系：
 

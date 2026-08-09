@@ -26,7 +26,7 @@
 - 执行任何 mutation；
 - 编写可直接执行的代码实施步骤。
 
-当前 [Project Entry Criteria](../PROJECT_ENTRY_CRITERIA.md) 已记录用户完成维护，但项目仍等待用户明确开始指令。该指令到达后，应先完成维护后事实的只读 preflight，再按本文推进 readiness 工作；任何代码实施仍需单独的实施计划评审与明确授权。
+当前 [Project Entry Criteria](../PROJECT_ENTRY_CRITERIA.md) 已完成维护后 Priority facts 的只读 preflight，[Persistent Priority Tag Contract V1.0](../contracts/PERSISTENT_PRIORITY_TAG_CONTRACT.md) 已冻结。项目当前等待下一项明确范围；若用户授权 Read 设计，可直接从 WP-01/WP-02 开始。任何代码实施仍需单独的 Readiness Review、实施计划评审与明确授权。
 
 ## 1. 正式输入
 
@@ -75,7 +75,7 @@ Test-only v2 Inbound Harness
 ↑
 Implementation Readiness Review 通过
 ↑
-用户明确开始 + Project Entry preflight 已完成
+Project Entry preflight 已完成（已完成）
 ↑
 Read 最小合同闭包 + 工程基线 + 验收矩阵已冻结
 ↑
@@ -245,11 +245,11 @@ Readiness Review = Ready
 
 ## 7. 当前阶段可以与不可以完成的事项
 
-在等待用户明确开始指令期间，可以完成：
+Project Entry preflight 已完成。在用户明确授权下一项 Read 设计范围前，可以完成：
 
 - 维护本规划基线及其导航和项目管控记录；
 - 只读仓库审计；
-- 记录启动后 preflight 和 readiness 工作所需的已知缺口；
+- 维护 Persistent Priority Tag Contract 和 readiness 工作所需的已知缺口；
 - 不改变设计含义的文档勘误。
 
 当前不可以完成：
@@ -295,7 +295,7 @@ Readiness Review = Ready
 | RG-02 Read Contract | Read 最小合同、首个 capability ID 与 test-only transport contract 冻结 | Not Started |
 | RG-03 Engineering Baseline | v1/v2 共存、版本和验证基线冻结 | Not Started |
 | RG-04 Acceptance | 首轮验收矩阵冻结 | Not Started |
-| RG-05 Project Entry | 用户已明确开始，且 fresh facts 与 Priority contract 齐全 | Maintenance Confirmed；Awaiting Explicit Start Instruction and Preflight |
+| RG-05 Project Entry | 用户已明确开始，且 fresh facts 与 Priority contract 齐全 | Passed；fresh facts verified，Persistent Priority Tag Contract V1.0 frozen |
 | RG-06 Readiness Review | 结论为 `Ready` | Not Started |
 | RG-07 Authorization | 实施计划获明确批准 | Not Started |
 
@@ -326,3 +326,5 @@ Readiness Review = Ready
 - v2 Read composition 的 mutation-unreachability 只约束该 source slice、test composition 与 dependency closure，不要求仓库删除或禁止现有 v1 mutation 代码。
 
 本次冻结不表示 WP-02～WP-05 已完成，不表示 Acceptance Tests 已实现或通过，也不构成任何代码实施授权。后续实质性修改须记录原因、影响范围并更新基线版本。
+
+2026-08-09 状态同步记录：Project Entry preflight 和 Persistent Priority Tag Contract V1.0 已完成，RG-05 更新为 `Passed`。本次只同步可变项目状态，不修改 V1.0 的规划范围、退出条件、Evidence 语义或实施授权边界。

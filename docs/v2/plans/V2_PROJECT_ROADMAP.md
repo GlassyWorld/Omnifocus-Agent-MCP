@@ -26,7 +26,7 @@
 ```mermaid
 flowchart LR
     P0["P0 基线冻结<br/>已完成"] --> P1["P1 Read 设计<br/>与骨架准备"]
-    M["用户已完成 Tag 精简、<br/>OmniFocus 维护与 P1/P2/P3 创建"] --> G["Project Entry<br/>等待开始指令 + Preflight"]
+    M["用户已完成 Tag 精简、<br/>OmniFocus 维护与 P1/P2/P3 创建"] --> G["Project Entry<br/>Preflight 已完成"]
     P1 --> RR["Implementation<br/>Readiness Review"]
     G --> RR
     RR --> AUTH["实施计划评审<br/>+ 用户明确授权"]
@@ -39,7 +39,7 @@ flowchart LR
     P6 --> P7["P7 Cutover<br/>与项目收尾"]
 ```
 
-用户已经确认完成 Tag/OmniFocus 维护并创建 `P1`、`P2`、`P3`。当前 Project Entry 等待用户明确开始指令；收到指令后先完成维护后事实的只读 preflight。Project Entry 只提供 Readiness Review 的输入，**Project Entry 通过不等于 P2 实施授权**。P2 仍必须经过 Readiness Review、逐文件实施计划评审和用户明确授权。
+用户已经确认完成 Tag/OmniFocus 维护并创建 `P1`、`P2`、`P3`；维护后事实的只读 preflight 已通过，[Persistent Priority Tag Contract V1.0](../contracts/PERSISTENT_PRIORITY_TAG_CONTRACT.md) 已冻结。Project Entry 只提供 Readiness Review 的输入，**Project Entry 通过不等于 P2 实施授权**。P2 仍必须经过 Readiness Review、逐文件实施计划评审和用户明确授权。
 
 Tool Surface 采用三阶段收敛：P1 明确 `Surface Direction`，P3/P4 形成 `Surface Candidate`，在 P5 正式 MCP Inbound 与 registration 实现前完成 `Final Tool Surface Freeze`。
 
@@ -58,11 +58,11 @@ Tool Surface 采用三阶段收敛：P1 明确 `Surface Direction`，P3/P4 形�
 - System Architecture Source of Extraction V0.1；
 - Top-Level Architecture Baseline V1.0；
 - Project Control Log / Status；
-- 六个可追踪 Git commit。
+- 可追踪的分阶段 Git commit 历史。
 
 ### P1：Read 设计与 Walking Skeleton 准备
 
-状态：**Planning Baseline Frozen / Awaiting Explicit Start Instruction**
+状态：**Ready for Scoped Read Design / Awaiting Next Instruction**
 
 主要交付：
 
@@ -79,18 +79,17 @@ Tool Surface 采用三阶段收敛：P1 明确 `Surface Direction`，P3/P4 形�
 
 ### Project Entry：用户维护与事实重取
 
-状态：**Maintenance Confirmed / Awaiting Explicit Start Instruction**
+状态：**Completed**
 
 主要交付：
 
 - 用户已确认完成 Tag 大幅精简和整体 OmniFocus 维护；
 - 用户已确认创建 `P1`、`P2`、`P3`；
-- 等待用户明确开始指令；
-- 指令到达后，重新只读获取维护后的 Tag facts 和 canonical identities；
-- 冻结 Persistent Priority Tag 的名称、层级、等级、canonical identities 和互斥规则；
-- Project Entry Gate Review 通过。
+- 已重新只读获取维护后的 Tag facts 和 canonical identities；
+- 已冻结 [Persistent Priority Tag Contract V1.0](../contracts/PERSISTENT_PRIORITY_TAG_CONTRACT.md)，包括名称、层级、等级、canonical identities 和互斥规则；
+- Project Entry Gate Review 已通过。
 
-当前用户声明足以关闭“等待维护完成”状态，但不替代 fresh read 证据。该阶段是所有 v2 代码实施的硬前置条件；通过后只允许进入 Readiness Review，**不自动授权 P2 或任何代码实施**。
+用户声明与 fresh-read runtime evidence 已分别记录。该阶段是所有 v2 代码实施的硬前置条件；通过后只允许继续 readiness 工作，**不自动授权 P2 或任何代码实施**。
 
 ### P2：Read Walking Skeleton 实现
 
@@ -253,11 +252,11 @@ P2 及后续每个实施阶段必须以前一阶段冻结的 Acceptance Matrix �
 
 ## 6. 当前下一控制点
 
-当前规划基线已冻结，下一控制点是：
+当前规划基线和 Project Entry evidence 已冻结，下一控制点是：
 
-> 等待用户明确发出开始指令。收到指令后，先完成维护后 Tag facts、canonical identities 和 Priority exclusivity contract 的只读 preflight，再正式启动 P1 工作包。
+> 等待用户明确授权 Read 设计范围；获得授权后，从 WP-01/WP-02 开始形成 `READ_SPECIALTY_BASELINE.md`。
 
-preflight 完成后，首个设计控制点是评审 `READ_SPECIALTY_BASELINE.md` 应冻结的事实、用例、Port、首个 capability ID、test-only transport contract 和验收问题。在 Readiness Review、实施计划评审和用户明确授权全部完成前，不进入 P2；最终 Tool 名称、数量与完整 schema 继续保持候选状态。
+首个设计控制点是评审 `READ_SPECIALTY_BASELINE.md` 应冻结的事实、用例、Port、首个 capability ID、test-only transport contract 和验收问题。在 Readiness Review、实施计划评审和用户明确授权全部完成前，不进入 P2；最终 Tool 名称、数量与完整 schema 继续保持候选状态。
 
 ## 7. V1.0 冻结记录
 
@@ -271,3 +270,5 @@ preflight 完成后，首个设计控制点是评审 `READ_SPECIALTY_BASELINE.md
 - Tool Surface 继续按 `Surface Direction → Surface Candidate → Final Tool Surface Freeze` 渐进收敛。
 
 本路线图是阶段与门禁基线，不替代专项合同、逐文件实施计划或 Implementation Acceptance Evidence。后续实质性修改须记录原因、影响范围并更新基线版本。
+
+2026-08-09 状态同步记录：Project Entry preflight 和 Persistent Priority Tag Contract V1.0 已完成，路线图当前控制点前移到 scoped Read design。此次只同步阶段状态，不修改 V1.0 的阶段结构、P2 授权链或 Tool Surface Progressive Freeze。

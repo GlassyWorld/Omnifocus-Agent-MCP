@@ -5,7 +5,7 @@
 | 阶段 | Phase 0 — Project Readiness |
 | 首次建立 | 2026-08-07 |
 | 最后更新 | 2026-08-09 |
-| 状态 | Maintenance Confirmed；Awaiting Explicit Start Instruction（维护已确认完成；等待用户明确开始指令） |
+| 状态 | Preflight Complete；Persistent Priority Contract Frozen；Implementation Not Authorized |
 | 性质 | 当前 v2 重构的项目治理，不是长期产品需求 |
 
 ## 1. 文档目的
@@ -31,23 +31,25 @@
 2. 整体 OmniFocus 维护已经完成；
 3. 已建立 Persistent Priority 候选 Tag：`P1`、`P2`、`P3`。
 
-因此，原“等待用户完成维护”的硬门禁已经满足。当前唯一的项目启动控制状态修正为：
+因此，原“等待用户完成维护”的硬门禁已经满足。用户随后于 2026-08-09 明确授权执行本门禁的只读 preflight 和 Persistent Priority Tag Contract 冻结。
 
-> **等待用户明确发出开始指令。**
+当前状态为：
 
-在该指令到达前，项目保持 `Awaiting Explicit Start Instruction`，不得自动进入实施准备、代码实施计划或代码工作。
+> **Project Entry preflight 已完成；Persistent Priority Tag Contract V1.0 已冻结；代码实施仍未授权。**
 
-用户关于 `P1`、`P2`、`P3` 的确认属于当前项目的用户声明事实；它不等于仓库已经通过维护后的 fresh read 取得 exact canonical identity、完整层级或互斥规则证据。上述事实核对被移入启动后的首项只读 preflight（前置核对），不得被省略，也不得由旧缓存、旧对话或维护前 canonical IDs 替代。
+维护后的 fresh read 已取得 `Priority`、`P1`、`P2`、`P3` 的 exact canonical identities、完整层级、Active 状态和原生互斥事实。正式绑定与语义见 [Persistent Priority Tag Contract V1.0](./contracts/PERSISTENT_PRIORITY_TAG_CONTRACT.md)。
 
-## 3. 明确开始指令后的首项工作
+## 3. 已完成的只读 preflight
 
-收到用户明确开始指令后，应先完成只读 preflight，而不是直接编写代码：
+本轮已完成：
 
 1. 重新只读获取维护后的 Tag facts 和 canonical identities；
 2. 核对 `P1`、`P2`、`P3` 的 exact path、层级、有效状态和预期互斥关系；
 3. 记录任何仍未知、歧义或不稳定的事实；
-4. 与用户冻结 Persistent Priority Tag contract，包括名称、层级、等级定义、canonical identities 和互斥规则；
+4. 冻结 Persistent Priority Tag contract，包括名称、层级、等级定义、canonical identities 和互斥规则；
 5. 确认这些 Tag 由用户在 OmniFocus 中维护，MCP 未执行自动创建、清理或迁移。
+
+结果证实 `Priority` 是 Active root Tag，其直接子项恰好为 Active 的 `P1`、`P2`、`P3`，且 `childrenAreMutuallyExclusive=true`；三个子项均属于同一个互斥组。完整证据和 drift 规则已冻结在独立契约中。
 
 preflight 通过只证明相关事实足以进入后续 readiness 工作，不等于 Read Walking Skeleton 已经 `Implementation Ready`，也不等于代码实施获得授权。
 
@@ -65,16 +67,16 @@ MCP 不得代替用户：
 
 用户可借助只读事实和 AI 建议进行人工整理，但建议不构成任何写入授权。
 
-## 5. 等待明确开始指令期间的边界
+## 5. preflight 完成后的当前边界
 
 当前可以继续：
 
 - 维护已经冻结的需求、架构与规划文档；
 - 只读仓库审计和项目管控；
-- 记录用户决定、剩余事实缺口和启动后 preflight；
+- 维护 Persistent Priority Tag Contract 及项目管控记录；
 - 修正文档导航、状态和非实现性说明。
 
-当前不得自动开始：
+在用户给出下一项明确范围前，不得自动开始：
 
 - Read Specialty Contract、Engineering Baseline 或 Acceptance Matrix 的正式实施准备工作；
 - v2 代码、测试、脚手架、package、tsconfig 或目录结构实现；
@@ -89,29 +91,33 @@ MCP 不得代替用户：
 
 - 用户对 Tag 大幅精简和整体 OmniFocus 维护的明确完成确认；
 - 用户对已创建 `P1`、`P2`、`P3` 的明确声明；
-- 用户要求项目在明确开始指令前继续保持等待状态的控制决定。
-
-当前尚未具备、但应在明确开始指令后首先取得：
-
 - 维护完成后重新读取的 Tag facts 和 canonical identities；
 - 已接受的 Persistent Priority Tag contract；
-- 对未知、歧义或不稳定 Tag facts 的核对记录。
+- 对查询范围、唯一命中、层级、状态、互斥事实和无截断结果的证据记录。
+
+当前仍未具备：
+
+- Read Specialty Contract、Engineering Baseline 或 Acceptance Matrix；
+- `Implementation Readiness Review = Ready` 结论；
+- 逐文件代码实施计划及其明确授权；
+- 任何 v2 Implementation Acceptance Evidence。
 
 必须保持：
 
 ```text
 Maintenance Confirmed
-≠ Canonical Facts Verified
+→ Canonical Facts Verified
+→ Persistent Priority Contract Frozen
 ≠ Implementation Ready
 ≠ Implementation Authorized
 ```
 
-## 7. 明确开始指令后的控制顺序
+## 7. 后续控制顺序
 
-用户发出明确开始指令后，仍需按顺序：
+Project Entry preflight 已完成。后续仍需按顺序：
 
-1. 完成第 3 节的只读 preflight 并冻结 Persistent Priority Tag contract；
-2. 以已冻结的 Product Requirements Baseline V1.0 和 [Top-Level Architecture Baseline V1.0](./TOP_LEVEL_ARCHITECTURE.md) 为正式输入；
+1. 由用户明确授权下一项设计范围；
+2. 以已冻结的 Product Requirements Baseline V1.0、[Top-Level Architecture Baseline V1.0](./TOP_LEVEL_ARCHITECTURE.md) 和 Persistent Priority Tag Contract V1.0 为正式输入；
 3. 完成并冻结 Read Specialty Contract、Engineering Baseline 和 Acceptance Matrix；
 4. 完成 Implementation Readiness Review；
 5. 仅在结论为 `Ready` 后，编写并单独评审逐文件、逐测试、逐 commit 的代码实施计划；
@@ -119,7 +125,7 @@ Maintenance Confirmed
 
 因此：
 
-> 明确开始指令允许项目离开等待状态并启动 preflight；Project Entry 通过不等于 P2 实施授权，Readiness `Ready` 也不等于代码已获授权。
+> Project Entry preflight 已通过，但这不等于 P2 实施授权；Readiness `Ready` 也不等于代码已获授权。
 
 ## 8. 长期产品需求与当前项目门禁的判断规则
 
@@ -130,7 +136,7 @@ Maintenance Confirmed
 
 - “AI recommendation 不得自动成为 mutation”是长期产品原则；
 - “当前 OmniFocus Tag 必须先整理完成”是本轮项目启动门禁的历史准备条件；
-- “等待用户明确开始指令”是当前项目的继续推进控制。
+- “Project Entry preflight 已完成，但下一项设计范围仍需用户明确授权”是当前项目的继续推进控制。
 
 因此：
 
