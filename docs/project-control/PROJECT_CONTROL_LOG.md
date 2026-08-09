@@ -490,3 +490,100 @@ Read Walking Skeleton 的实施准备路径和 v2 全项目阶段规划已经完
 - [V2 Project Roadmap V1.0](../v2/plans/V2_PROJECT_ROADMAP.md) 第 2～4、6、7 节。
 - Git `af830af` — `docs(v2): freeze read walking skeleton readiness plan`。
 - Git `ae9a56e` — `docs(v2): freeze project roadmap and navigation`。
+
+## PCR-014 — 完成 Priority fresh-read preflight 并冻结 Persistent Priority Tag Contract V1.0
+- Date: 2026-08-09
+- Phase: Phase 0 — Project Readiness
+- Type: Gate / Contract
+- Status: Completed / Contract Frozen
+
+### Situation
+
+用户已经完成 OmniFocus Tag 精简、整体维护以及 `Priority / P1|P2|P3` 创建，但 PCR-012 仍将 exact canonical identities、完整层级、Active 状态和互斥关系保留为启动后只读 preflight。用户随后明确要求执行 fresh Tag facts 读取、三项 identity 核对并冻结 Persistent Priority Tag Contract。
+
+### Judgment
+
+用户声明不能替代当前 OmniFocus 事实，但现有 `personal-production` `search_tags` 路径能够在不运行 mutation 的前提下返回 canonical ID、完整 root-to-self path、native status、direct child set 和 mutual-exclusion facts，并对 raw schema、unknown status、duplicate identity、orphan、self-parent 和 hierarchy cycle 执行 fail-closed 校验。
+
+### Decision / Control Action
+
+通过现有只读 `search_tags` 路径查询 `P1`、`P2`、`P3` 和父节点 `Priority`，覆盖 Active、On Hold、Dropped 三种状态。查询证实：
+
+- `Priority` 是 Active root Tag；
+- 其直接子项恰好为 Active 的 `P1`、`P2`、`P3`；
+- `Priority.childrenAreMutuallyExclusive=true`；
+- 三个等级均唯一命中、无截断，并属于同一个互斥组。
+
+据此冻结 `Persistent Priority Tag Contract V1.0`，包含等级语义、canonical binding、互斥规则、AI recommendation/persistence 边界、fresh-read revalidation 和 drift fail-closed 条件。
+
+### Basis
+
+- `Explicit Decision`：用户明确要求只读获取维护后的 Tag facts、核对 `P1/P2/P3` 并冻结契约。
+- `Runtime Evidence`：四次只读查询均成功；`P1/P2/P3` 各 matched 1 / returned 1 / truncated false，`Priority` matched 4 / returned 4 / truncated false。
+- `Confirmed Fact`：查询只调用 `readTags → adaptRawTagSnapshot → searchTags`，未调用 mutation Tool，未创建、修改或删除 OmniFocus 数据。
+
+### Expected Effect
+
+关闭 Project Entry 中 Persistent Priority exact identity、层级、等级和 exclusivity 的事实缺口，同时避免把本次 canonical IDs 误解为长期 mutation authorization。后续 Read 设计不再受该事实缺口阻塞；任何未来真实创建仍须 fresh read 和 exact readback。
+
+### Follow-up Verification
+
+契约及当前状态更新已纳入 Git。若 Priority Tag 的 name、path、status、identity、parent、direct child set、互斥设置或等级语义变化，必须重新执行 preflight 并更新契约版本。
+
+### Evidence
+
+- [Persistent Priority Tag Contract V1.0](../v2/contracts/PERSISTENT_PRIORITY_TAG_CONTRACT.md) 第 2～9 节。
+- [Project Entry Criteria](../v2/PROJECT_ENTRY_CRITERIA.md) 第 2、3、6、7 节。
+- `src/utils/omnifocusScripts/readTags.js`
+- `src/tools/primitives/readTags.ts`
+- `src/domain/tag/tagAdapter.ts`
+- `src/domain/tag/searchTags.ts`
+- Git `95c3437` — `docs(v2): freeze persistent priority contract and sync project state`。
+
+## PCR-015 — 同步全部 v2 文档的 Project Entry 当前状态
+- Date: 2026-08-09
+- Phase: Documentation Governance / Phase 0 — Project Readiness
+- Type: Control
+- Status: Closed
+
+### Situation
+
+Persistent Priority preflight 完成后，Project Entry Criteria、专项契约和 Project Control Status 已反映最新事实，但冻结的 Readiness Plan、Project Roadmap 与 v2 导航仍保留“等待明确开始 / preflight pending”等可变状态文字。System Architecture Source of Extraction 第 20 节也保留冻结日的历史门禁状态。
+
+### Judgment
+
+冻结基线的规范结构与历史提取快照不得因状态推进被静默重写，但明确标为“当前状态”的文字必须与权威 Project Control Status 一致。Source of Extraction 按冻结规则不能修改，应由导航明确说明其历史状态不参与当前门禁判断。
+
+### Decision / Control Action
+
+全量核对 `docs/v2/` 下 8 份 Markdown，并执行以下同步：
+
+- Readiness Plan：RG-05 更新为 `Passed`，当前控制点改为等待 scoped Read design；
+- Project Roadmap：Project Entry 更新为 `Completed`，总览图和下一控制点同步；
+- v2 README：增加 Persistent Priority Tag Contract 导航，并明确 Source of Extraction 第 20 节是历史快照；
+- Project Entry Criteria：移除仍把“等待开始指令”描述为当前状态的示例；
+- Product Requirements、Top-Level Architecture 和 Source of Extraction 的冻结规范内容保持不变。
+
+此次状态同步不改变 Readiness Plan V1.0 或 Roadmap V1.0 的规划范围、阶段结构、Evidence 语义、P2 授权链或 Tool Surface Progressive Freeze。
+
+### Basis
+
+- `Explicit Decision`：用户要求优先确认所有 V2 文档均同步到当前内容状态，确认无误后提交并推送全部 commit。
+- `Confirmed Fact`：8 份 V2 Markdown 的相对链接、状态断言、占位符与尾随空白检查全部通过。
+- `Governance Rule`：Source of Extraction 冻结后仅允许非语义修复，因此通过 README 标注历史状态边界，不修改其第 20 节。
+
+### Expected Effect
+
+维护者从 v2 README、Project Entry、Readiness Plan、Roadmap 或 Project Control Status 进入时，都会得到同一当前结论：Project Entry preflight 已完成，Persistent Priority Contract 已冻结，下一控制点是 scoped Read design，P2 代码仍未授权。
+
+### Follow-up Verification
+
+未来 Project Entry、Readiness Gate 或当前控制点变化时，应同步检查 README、Readiness Plan、Roadmap 和 Project Control Status；冻结信息全集的历史状态继续由导航边界说明，不回写历史快照。
+
+### Evidence
+
+- [v2 文档导航](../v2/README.md)。
+- [Project Entry Criteria](../v2/PROJECT_ENTRY_CRITERIA.md)。
+- [Read Walking Skeleton Implementation Readiness Plan V1.0](../v2/plans/READ_WALKING_SKELETON_IMPLEMENTATION_READINESS_PLAN.md)。
+- [V2 Project Roadmap V1.0](../v2/plans/V2_PROJECT_ROADMAP.md)。
+- Git `95c3437` — `docs(v2): freeze persistent priority contract and sync project state`。
