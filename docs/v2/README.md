@@ -5,9 +5,14 @@
 ## 当前文件
 
 - [PRODUCT_REQUIREMENTS_BASELINE.md](./PRODUCT_REQUIREMENTS_BASELINE.md)：已冻结的 Product Requirements Baseline V1.0，是 v2 用户价值、产品原则、质量要求和范围边界的正式来源。
-- [PROJECT_ENTRY_CRITERIA.md](./PROJECT_ENTRY_CRITERIA.md)：Phase 0 项目启动硬门禁；在用户完成 Tag 大幅精简和 OmniFocus 维护、重新读取维护后事实并冻结 Priority Tag 契约前，不得开始 v2 实施计划或代码搭建。
+- [PROJECT_ENTRY_CRITERIA.md](./PROJECT_ENTRY_CRITERIA.md)：Phase 0 项目启动门禁；用户已确认完成 Tag 大幅精简、OmniFocus 维护并创建 `P1`、`P2`、`P3`，当前等待明确开始指令。指令到达后先完成 fresh Tag facts、canonical identities 与 Priority contract 的只读 preflight，不自动进入代码实施。
 - [TOP_LEVEL_ARCHITECTURE.md](./TOP_LEVEL_ARCHITECTURE.md)：已冻结的 Top-Level Architecture Baseline V1.0；第 1～8 节是 v2 系统组成、三层边界、依赖方向、Canonical Fact 与能力组合边界的正式 `ARCH / Invariant` 来源。
 - [SYSTEM_ARCHITECTURE_AND_DEPENDENCY.md](./SYSTEM_ARCHITECTURE_AND_DEPENDENCY.md)：已冻结的 v2 架构设计信息全集 / Source of Extraction（提取源），保存系统组成、三层职责、依赖方向、读写主干、Canonical Fact、写入安全核心、候选方案和研究依据；它不是所有内容均具同等规范效力的单一架构契约。
+
+## 当前设计计划
+
+- [Read Walking Skeleton Implementation Readiness Plan V1.0](./plans/READ_WALKING_SKELETON_IMPLEMENTATION_READINESS_PLAN.md)：已冻结的实施准备规划基线；从实际工程骨架反向倒推 Read 最小合同、工程基线、验收矩阵和 readiness gates，不授权代码实现。
+- [V2 Project Roadmap V1.0](./plans/V2_PROJECT_ROADMAP.md)：已冻结的项目路线图基线；说明从当前等待状态到 Read、Controlled Mutation、OPS、发布验收和项目完成的阶段、证据与授权门禁。
 
 ## 冻结信息全集的使用规则
 
@@ -20,10 +25,10 @@
 后续文档必须保持以下关系：
 
 - 产品需求定义用户价值、不可违反的原则和质量要求；
-- 项目启动门禁定义何时有资格进入实施；
+- 项目启动门禁定义何时可以离开等待状态，以及启动后必须先完成哪些事实 preflight；
 - 顶层架构基线定义所有专项设计不得违反的系统组成、边界和依赖不变量；
 - 架构与设计文档说明如何满足已冻结需求；
-- 实施计划只在项目启动门禁开启并获得明确授权后形成；
+- 代码实施计划只在 Project Entry preflight、专项基线和 Readiness Review 完成后形成，并须另获明确授权才能执行；
 - 验收文档证明实现满足需求、原则、质量和安全边界。
 
 冻结前形成的审计、研究和绿地架构方向材料仍保留在其原有 `docs/audits/`、`docs/design/` 等位置，作为历史输入和研究证据；除非后续明确接受或迁移，它们不自动成为 v2 冻结契约。
